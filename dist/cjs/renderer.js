@@ -46,6 +46,22 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
         if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
     }
 };
+var __read = (this && this.__read) || function (o, n) {
+    var m = typeof Symbol === "function" && o[Symbol.iterator];
+    if (!m) return o;
+    var i = m.call(o), r, ar = [], e;
+    try {
+        while ((n === void 0 || n-- > 0) && !(r = i.next()).done) ar.push(r.value);
+    }
+    catch (error) { e = { error: error }; }
+    finally {
+        try {
+            if (r && !r.done && (m = i["return"])) m.call(i);
+        }
+        finally { if (e) throw e.error; }
+    }
+    return ar;
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -95,6 +111,30 @@ function utf16to8(str) {
         }
     }
     return out;
+}
+/**
+ * Fill a single 'fluid' module: a w×h box whose corners are either square or rounded with radius min(w, h) / 2.
+ * Corners order: top-left, top-right, bottom-right, bottom-left.
+ */
+function fillFluidModule(ctx, x, y, w, h, rounded) {
+    var r = Math.min(w, h) / 2;
+    var _a = __read(rounded.map(function (isRounded) { return (isRounded ? r : 0); }), 4), tl = _a[0], tr = _a[1], br = _a[2], bl = _a[3];
+    ctx.beginPath();
+    ctx.moveTo(x + tl, y);
+    ctx.lineTo(x + w - tr, y);
+    if (tr)
+        ctx.arc(x + w - tr, y + tr, tr, -Math.PI / 2, 0);
+    ctx.lineTo(x + w, y + h - br);
+    if (br)
+        ctx.arc(x + w - br, y + h - br, br, 0, Math.PI / 2);
+    ctx.lineTo(x + bl, y + h);
+    if (bl)
+        ctx.arc(x + bl, y + h - bl, bl, Math.PI / 2, Math.PI);
+    ctx.lineTo(x, y + tl);
+    if (tl)
+        ctx.arc(x + tl, y + tl, tl, Math.PI, 1.5 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
 }
 /**
  * Draw a rounded square in the canvas
@@ -264,7 +304,7 @@ exports.DEFAULT_PROPS = {
  */
 function renderQRCodeToCanvas(canvas, opts) {
     return __awaiter(this, void 0, void 0, function () {
-        var props, ctx, size, quietZone, logoWidth, logoHeight, logoPadding, qrCode, canvasSize, length, cellSize, scale, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, positioningZones, shouldSkipCell, radius, row, col, radius, row, col, roundedCorners, w, h, row, col, w, h, i, _a, row, col, radii, color, _b, image, event_1, dWidthLogoPadding, dHeightLogoPadding, dxLogoPadding, dyLogoPadding, dxCenterLogoPadding, dyCenterLogoPadding, err_1;
+        var props, ctx, size, quietZone, logoWidth, logoHeight, logoPadding, qrCode, canvasSize, length, cellSize, scale, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, positioningZones, shouldSkipCell, radius, row, col, isLight, row, col, up, down, left, right, x, y, w, h, row, col, w, h, i, _a, row, col, radii, color, _b, image, event_1, dWidthLogoPadding, dHeightLogoPadding, dxLogoPadding, dyLogoPadding, dxCenterLogoPadding, dyCenterLogoPadding, err_1;
         var _c, _d;
         return __generator(this, function (_e) {
             switch (_e.label) {
@@ -323,34 +363,22 @@ function renderQRCodeToCanvas(canvas, opts) {
                         }
                     }
                     else if (props.qrStyle === 'fluid') {
-                        radius = Math.ceil(cellSize / 2);
+                        ctx.fillStyle = props.fgColor;
+                        isLight = function (r, c) {
+                            return r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c);
+                        };
                         for (row = 0; row < length; row++) {
                             for (col = 0; col < length; col++) {
                                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
-                                    roundedCorners = [false, false, false, false];
-                                    if ((row > 0 && !qrCode.isDark(row - 1, col)) && (col > 0 && !qrCode.isDark(row, col - 1)))
-                                        roundedCorners[0] = true;
-                                    if ((row > 0 && !qrCode.isDark(row - 1, col)) && (col < length - 1 && !qrCode.isDark(row, col + 1)))
-                                        roundedCorners[1] = true;
-                                    if ((row < length - 1 && !qrCode.isDark(row + 1, col)) && (col < length - 1 && !qrCode.isDark(row, col + 1)))
-                                        roundedCorners[2] = true;
-                                    if ((row < length - 1 && !qrCode.isDark(row + 1, col)) && (col > 0 && !qrCode.isDark(row, col - 1)))
-                                        roundedCorners[3] = true;
-                                    w = (Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize));
-                                    h = (Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize));
-                                    ctx.fillStyle = props.fgColor;
-                                    ctx.beginPath();
-                                    ctx.arc(Math.round(col * cellSize) + radius + offset, Math.round(row * cellSize) + radius + offset, radius, 0, 2 * Math.PI, false);
-                                    ctx.closePath();
-                                    ctx.fill();
-                                    if (!roundedCorners[0])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset, w / 2, h / 2);
-                                    if (!roundedCorners[1])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset + Math.floor(w / 2), Math.round(row * cellSize) + offset, w / 2, h / 2);
-                                    if (!roundedCorners[2])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset + Math.floor(w / 2), Math.round(row * cellSize) + offset + Math.floor(h / 2), w / 2, h / 2);
-                                    if (!roundedCorners[3])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset + Math.floor(h / 2), w / 2, h / 2);
+                                    up = isLight(row - 1, col);
+                                    down = isLight(row + 1, col);
+                                    left = isLight(row, col - 1);
+                                    right = isLight(row, col + 1);
+                                    x = Math.round(col * cellSize) + offset;
+                                    y = Math.round(row * cellSize) + offset;
+                                    w = Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
+                                    h = Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
+                                    fillFluidModule(ctx, x, y, w, h, [up && left, up && right, down && right, down && left]);
                                 }
                             }
                         }

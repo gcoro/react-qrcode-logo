@@ -79,6 +79,35 @@ export function utf16to8(str: string): string {
 }
 
 /**
+ * Fill a single 'fluid' module: a w×h box whose corners are either square or rounded with radius min(w, h) / 2.
+ * Corners order: top-left, top-right, bottom-right, bottom-left.
+ */
+function fillFluidModule(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rounded: [boolean, boolean, boolean, boolean]) {
+
+    const r = Math.min(w, h) / 2;
+    const [tl, tr, br, bl] = rounded.map((isRounded) => (isRounded ? r : 0));
+
+    ctx.beginPath();
+    ctx.moveTo(x + tl, y);
+    ctx.lineTo(x + w - tr, y);
+    if (tr) ctx.arc(x + w - tr, y + tr, tr, -Math.PI / 2, 0);
+    ctx.lineTo(x + w, y + h - br);
+    if (br) ctx.arc(x + w - br, y + h - br, br, 0, Math.PI / 2);
+    ctx.lineTo(x + bl, y + h);
+    if (bl) ctx.arc(x + bl, y + h - bl, bl, Math.PI / 2, Math.PI);
+    ctx.lineTo(x, y + tl);
+    if (tl) ctx.arc(x + tl, y + tl, tl, Math.PI, 1.5 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+}
+
+/**
  * Draw a rounded square in the canvas
  */
 function drawRoundedSquare(
@@ -383,32 +412,23 @@ export async function renderQRCodeToCanvas(
             }
         }
     } else if (props.qrStyle === 'fluid') {
-        const radius = Math.ceil(cellSize / 2);
+        ctx.fillStyle = props.fgColor;
+        // cells outside the matrix count as light, so border modules can have rounded outer corners.
+        const isLight = (r: number, c: number) =>
+            r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c);
         for (let row = 0; row < length; row++) {
             for (let col = 0; col < length; col++) {
                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
-                    const roundedCorners = [false, false, false, false]; // top-left, top-right, bottom-right, bottom-left
-                    if ((row > 0 && !qrCode.isDark(row - 1, col)) && (col > 0 && !qrCode.isDark(row, col - 1))) roundedCorners[0] = true;
-                    if ((row > 0 && !qrCode.isDark(row - 1, col)) && (col < length - 1 && !qrCode.isDark(row, col + 1))) roundedCorners[1] = true;
-                    if ((row < length - 1 && !qrCode.isDark(row + 1, col)) && (col < length - 1 && !qrCode.isDark(row, col + 1))) roundedCorners[2] = true;
-                    if ((row < length - 1 && !qrCode.isDark(row + 1, col)) && (col > 0 && !qrCode.isDark(row, col - 1))) roundedCorners[3] = true;
-                    const w = (Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize));
-                    const h = (Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize));
-                    ctx.fillStyle = props.fgColor;
-                    ctx.beginPath();
-                    ctx.arc(
-                        Math.round(col * cellSize) + radius + offset,
-                        Math.round(row * cellSize) + radius + offset,
-                        radius,
-                        0,
-                        2 * Math.PI,
-                        false);
-                    ctx.closePath();
-                    ctx.fill();
-                    if (!roundedCorners[0]) ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset, w / 2, h / 2)
-                    if (!roundedCorners[1]) ctx.fillRect(Math.round(col * cellSize) + offset + Math.floor(w / 2), Math.round(row * cellSize) + offset, w / 2, h / 2)
-                    if (!roundedCorners[2]) ctx.fillRect(Math.round(col * cellSize) + offset + Math.floor(w / 2), Math.round(row * cellSize) + offset + Math.floor(h / 2), w / 2, h / 2)
-                    if (!roundedCorners[3]) ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset + Math.floor(h / 2), w / 2, h / 2)
+                    const up = isLight(row - 1, col);
+                    const down = isLight(row + 1, col);
+                    const left = isLight(row, col - 1);
+                    const right = isLight(row, col + 1);
+                    // same cell box as 'squares', so the module never spills into neighbouring cells
+                    const x = Math.round(col * cellSize) + offset;
+                    const y = Math.round(row * cellSize) + offset;
+                    const w = Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
+                    const h = Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
+                    fillFluidModule(ctx, x, y, w, h, [up && left, up && right, down && right, down && left]);
                 }
             }
         }

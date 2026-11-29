@@ -9,6 +9,32 @@ describe('QR code stays readable with styling options', () => {
         expect(await scan({ value: VALUE, qrStyle, size: 300 })).toBe(VALUE);
     });
 
+    it.each([
+        { size: 150, ecLevel: 'H' },
+        { size: 151, ecLevel: 'H' },
+        { size: 237, ecLevel: 'M' },
+        { size: 300, ecLevel: 'L' },
+    ] as const)('qrStyle fluid stays inside the cells (size $size, ecLevel $ecLevel)', async (opts) => {
+        const pixels = async (qrStyle: 'squares' | 'fluid') => {
+            const canvas = await generateCanvas({ value: VALUE, ...opts, qrStyle });
+            return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        const squares = await pixels('squares');
+        const fluid = await pixels('fluid');
+
+        let spilled = 0;
+        for (let i = 0; i < squares.length; i += 4) {
+            const whiteInSquares = squares[i] === 255 && squares[i + 1] === 255 && squares[i + 2] === 255;
+            const whiteInFluid = fluid[i] === 255 && fluid[i + 1] === 255 && fluid[i + 2] === 255;
+            if (whiteInSquares && !whiteInFluid) spilled++;
+        }
+        expect(spilled).toBe(0);
+    });
+
+    it('qrStyle fluid is readable at size 150 with ecLevel H', async () => {
+        expect(await scan({ value: VALUE, size: 150, ecLevel: 'H', qrStyle: 'fluid' })).toBe(VALUE);
+    });
+
     it('rounded eyes (single radius)', async () => {
         expect(await scan({ value: VALUE, eyeRadius: 5, size: 300 })).toBe(VALUE);
     });
