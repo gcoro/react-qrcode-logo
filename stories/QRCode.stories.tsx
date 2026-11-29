@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { QRCode } from '../lib/index';
+import reactLogo from '../res/react-logo.svg';
 
 const meta: Meta<typeof QRCode> = {
   title: 'Components/QRCode',
@@ -81,11 +82,24 @@ export const WithLogo: Story = {
   args: {
     value: 'https://github.com/gcoro/react-qrcode-logo',
     size: 250,
-    logoImage: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/React-icon.svg/200px-React-icon.svg.png',
+    logoImage: reactLogo,
     logoWidth: 60,
-    logoHeight: 60,
-    enableCORS: true,
+    logoHeight: 54,
   },
+  name: 'Logo1 (local image)',
+};
+
+export const WithRemoteLogo: Story = {
+  args: {
+    value: 'https://github.com/gcoro/react-qrcode-logo',
+    size: 250,
+    logoImage: 'https://upload.wikimedia.org/wikipedia/commons/a/a7/React-icon.svg',
+    logoWidth: 60,
+    logoHeight: 53,
+    enableCORS: true,
+    removeQrCodeBehindLogo: true,
+  },
+  name: 'Logo2 (remote image + remove QR cells behind logo)',
 };
 
 // Dots style
@@ -163,10 +177,9 @@ export const LogoWithCustomEyeRadius: Story = {
   args: {
     value: 'https://github.com/gcoro/react-qrcode-logo',
     size: 300,
-    logoImage: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/React-icon.svg/200px-React-icon.svg.png',
+    logoImage: reactLogo,
     logoWidth: 70,
-    logoHeight: 70,
-    enableCORS: true,
+    logoHeight: 63,
     eyeRadius: [
       { outer: [12, 12, 12, 12], inner: [8, 8, 8, 8] },
       { outer: [12, 12, 12, 12], inner: [8, 8, 8, 8] },
@@ -181,11 +194,10 @@ export const ComplexExample: Story = {
   args: {
     value: 'https://github.com/gcoro/react-qrcode-logo',
     size: 300,
-    logoImage: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/React-icon.svg/200px-React-icon.svg.png',
+    logoImage: reactLogo,
     logoWidth: 60,
-    logoHeight: 60,
+    logoHeight: 54,
     logoOpacity: 0.9,
-    enableCORS: true,
     qrStyle: 'fluid',
     eyeRadius: [
       { outer: [15, 15, 15, 15], inner: [10, 10, 10, 10] },
@@ -215,4 +227,55 @@ export const CustomEyeColors: Story = {
       { outer: [5, 5, 5, 5], inner: [5, 5, 5, 5] },
     ],
   },
+};
+
+export const ReactExample: Story = {
+  args: {
+    value: 'React リアクト </> 🐈🎀 ε(´｡•᎑•`)っ 💕',
+    size: 300,
+    fgColor: '#23272f',
+    bgColor: '#2596be',
+    logoImage: 'https://it.react.dev/images/uwu.png',
+    logoWidth: 140,
+    logoHeight: 70,
+    quietZone: 40,
+    ecLevel: 'M',
+    enableCORS: true,
+  },
+  name: 'React example',
+};
+
+export const MikuExample: Story = {
+  args: {
+    value: 'https://www.youtube.com/watch?v=vnw8zURAxkU',
+    size: 300,
+    qrStyle: 'dots',
+    logoImage: 'https://sonicwire.com/images/sp/cv/mikuv3/mikuv3_img1.png',
+    logoWidth: 300,
+    logoHeight: 300,
+    logoOpacity: 0.4,
+    fgColor: '#666666',
+    ecLevel: 'H',
+    eyeColor: { outer: '#666666', inner: '#70b4b8' },
+    quietZone: 40,
+    enableCORS: false, // Sonicwire doesn't allow CORS, so this keeps the remote logo loadable
+  },
+  name: 'Miku example',
+};
+
+export const TsExample: Story = {
+  args: {
+    value: 'https://www.typescriptlang.org/',
+    size: 300,
+    qrStyle: 'fluid',
+    fgColor: '#007acc',
+    logoImage: 'https://cdn-icons-png.flaticon.com/512/919/919832.png',
+    logoWidth: 100,
+    logoHeight: 100,
+    quietZone: 40,
+    ecLevel: 'Q',
+    eyeRadius: 25,
+    enableCORS: true,
+  },
+  name: 'TS example',
 };

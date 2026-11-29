@@ -39,6 +39,7 @@
   "homepage": "https://github.com/gcoro/react-qrcode-logo#readme",
   "devDependencies": {
     "@napi-rs/canvas": "^1.1.1",
+    "@storybook/addon-docs": "^10.6.9",
     "@storybook/addon-links": "^10.6.9",
     "@storybook/react": "^10.6.9",
     "@storybook/react-vite": "^10.6.9",
