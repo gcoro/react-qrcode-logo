@@ -31,6 +31,14 @@ export interface QRRenderOptions {
     pixelRatio?: number;
 }
 export type FileType = 'png' | 'jpg' | 'webp';
+/**
+ * Encode a string as UTF-8 and return it as a "byte string" (one char per byte), which is what qrcode-generator expects in byte mode.
+ * Hand-written (no TextEncoder) so it works in any environment; the output is the same as TextEncoder's:
+ * surrogate pairs (emoji, chars above U+FFFF) become one 4-byte sequence, U+0000 is a single 0x00 byte,
+ * and lone surrogates are replaced with U+FFFD.
+ * @internal exported only for tests, not part of the public API
+ */
+export declare function utf16to8(str: string): string;
 export declare const DEFAULT_PROPS: {
     value: string;
     ecLevel: "M";

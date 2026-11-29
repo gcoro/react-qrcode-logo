@@ -43,20 +43,36 @@ interface ModulePosition {
     col: number;
 }
 
-function utf16to8(str: string): string {
-    let out: string = '', i: number, c: number;
-    const len: number = str.length;
-    for (i = 0; i < len; i++) {
-        c = str.charCodeAt(i);
-        if ((c >= 0x0001) && (c <= 0x007F)) {
-            out += str.charAt(i);
-        } else if (c > 0x07FF) {
-            out += String.fromCharCode(0xE0 | ((c >> 12) & 0x0F));
-            out += String.fromCharCode(0x80 | ((c >> 6) & 0x3F));
-            out += String.fromCharCode(0x80 | ((c >> 0) & 0x3F));
+/**
+ * Encode a string as UTF-8 and return it as a "byte string" (one char per byte), which is what qrcode-generator expects in byte mode.
+ * Hand-written (no TextEncoder) so it works in any environment; the output is the same as TextEncoder's:
+ * surrogate pairs (emoji, chars above U+FFFF) become one 4-byte sequence, U+0000 is a single 0x00 byte,
+ * and lone surrogates are replaced with U+FFFD.
+ * @internal exported only for tests, not part of the public API
+ */
+export function utf16to8(str: string): string {
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+        let c = str.charCodeAt(i);
+        // combine a surrogate pair into a single code point
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+            const next = str.charCodeAt(i + 1);
+            if (next >= 0xDC00 && next <= 0xDFFF) {
+                c = 0x10000 + ((c - 0xD800) << 10) + (next - 0xDC00);
+                i++;
+            }
+        }
+        // lone surrogates are not valid code points
+        if (c >= 0xD800 && c <= 0xDFFF) c = 0xFFFD;
+
+        if (c < 0x80) {
+            out += String.fromCharCode(c);
+        } else if (c < 0x800) {
+            out += String.fromCharCode(0xC0 | (c >> 6), 0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            out += String.fromCharCode(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
         } else {
-            out += String.fromCharCode(0xC0 | ((c >> 6) & 0x1F));
-            out += String.fromCharCode(0x80 | ((c >> 0) & 0x3F));
+            out += String.fromCharCode(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 0x3F), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
         }
     }
     return out;

@@ -5,8 +5,15 @@
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
   "types": "dist/esm/index.d.ts",
+  "files": [
+    "dist",
+    "res",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
     "build": "tsc -p tsconfig.cjs.json && tsc -p tsconfig.esm.json",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
@@ -31,6 +38,7 @@
   },
   "homepage": "https://github.com/gcoro/react-qrcode-logo#readme",
   "devDependencies": {
+    "@napi-rs/canvas": "^1.1.1",
     "@storybook/addon-essentials": "^8.6.14",
     "@storybook/addon-interactions": "^8.6.14",
     "@storybook/addon-links": "^8.6.15",
@@ -41,11 +49,14 @@
     "@types/node": "^25.0.9",
     "@types/react": "^18.0.0",
     "@types/react-dom": "^18.0.0",
+    "@zxing/library": "^0.23.0",
+    "jsqr": "^1.4.0",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "storybook": "^8.6.15",
     "typescript": "^5.4.5",
-    "vite": "^6.4.1"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4"
