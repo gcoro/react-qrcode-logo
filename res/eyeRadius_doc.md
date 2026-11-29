@@ -1,7 +1,8 @@
 ### About eyeRadius
 
 Give the positional pattern custom radii. You can either set one radius for all corners or all positional eyes, or
-specify a radius for each corner of each eye.
+specify a radius for each corner of each eye. The radii use true circular arcs; setting a radius equal to or larger
+than half the shape size produces a perfectly circular outer eye or inner pupil.
 
 Simple example:
 ```jsx

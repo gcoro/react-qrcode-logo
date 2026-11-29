@@ -274,7 +274,7 @@ export const TsExample: Story = {
     logoHeight: 100,
     quietZone: 40,
     ecLevel: 'Q',
-    eyeRadius: 25,
+    eyeRadius: 40,
     enableCORS: true,
   },
   name: 'TS example',

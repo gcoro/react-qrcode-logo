@@ -149,16 +149,16 @@ function drawRoundedSquare(
     ctx.moveTo(x + rTopLeft, y);
 
     ctx.lineTo(x + size - rTopRight, y);
-    if (rTopRight) ctx.quadraticCurveTo(x + size, y, x + size, y + rTopRight);
+    if (rTopRight) ctx.arc(x + size - rTopRight, y + rTopRight, rTopRight, -Math.PI / 2, 0);
 
     ctx.lineTo(x + size, y + size - rBottomRight);
-    if (rBottomRight) ctx.quadraticCurveTo(x + size, y + size, x + size - rBottomRight, y + size);
+    if (rBottomRight) ctx.arc(x + size - rBottomRight, y + size - rBottomRight, rBottomRight, 0, Math.PI / 2);
 
     ctx.lineTo(x + rBottomLeft, y + size);
-    if (rBottomLeft) ctx.quadraticCurveTo(x, y + size, x, y + size - rBottomLeft);
+    if (rBottomLeft) ctx.arc(x + rBottomLeft, y + size - rBottomLeft, rBottomLeft, Math.PI / 2, Math.PI);
 
     ctx.lineTo(x, y + rTopLeft);
-    if (rTopLeft) ctx.quadraticCurveTo(x, y, x + rTopLeft, y);
+    if (rTopLeft) ctx.arc(x + rTopLeft, y + rTopLeft, rTopLeft, Math.PI, 1.5 * Math.PI);
 
     ctx.closePath();
 

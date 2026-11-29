@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- Updated `eyeRadius` rendering to use true circular arcs, allowing positional eyes and pupils to become perfectly circular.
+
+### Fixes
+
+- Fixed UTF-8 encoding for QR code values, including null characters and supplementary Unicode characters such as emoji.
+- Fixed `fluid` style modules spilling into neighboring cells and rounded the outer corners of the QR code.
+
 ## [v4.1.0]
 
 ### Features
