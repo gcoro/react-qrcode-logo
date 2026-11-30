@@ -8,5 +8,6 @@
       "dom"
     ],
     "esModuleInterop": true
-  }
+  },
+  "exclude": ["dist", "playground", "stories", ".storybook", "test", "vitest.config.ts"]
 }
