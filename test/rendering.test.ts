@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { generateCanvas, generateDataURL, renderQRCodeToCanvas } from '../lib/renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import qrGenerator from 'qrcode-generator';
+import { generateCanvas, generateDataURL, renderQRCodeToCanvas, utf16to8 } from '../lib/renderer';
 import { decodeText, scan } from './helpers';
 
 const VALUE = 'https://github.com/gcoro/react-qrcode-logo';
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 describe('QR code stays readable with styling options', () => {
     it.each(['squares', 'dots', 'fluid'] as const)('qrStyle %s', async (qrStyle) => {
@@ -33,6 +38,53 @@ describe('QR code stays readable with styling options', () => {
 
     it('qrStyle fluid is readable at size 150 with ecLevel H', async () => {
         expect(await scan({ value: VALUE, size: 150, ecLevel: 'H', qrStyle: 'fluid' })).toBe(VALUE);
+    });
+
+    it('qrStyle fluid rounds the corners facing the cells removed behind the logo', async () => {
+        // the logo can't load in tests (no Image), but the cells behind it are removed anyway
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const qr = qrGenerator(0, 'H');
+        qr.addData(utf16to8(VALUE));
+        qr.make();
+        const length = qr.getModuleCount();
+        const cell = 8; // integer cell size: every module is an exact 8×8 px box
+        const opts = { value: VALUE, ecLevel: 'H', size: length * cell, quietZone: 0, logoImage: 'logo.png', removeQrCodeBehindLogo: true } as const;
+
+        const render = async (qrStyle: 'squares' | 'fluid') => {
+            const canvas = await generateCanvas({ ...opts, qrStyle });
+            return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const isWhite = (img: ImageData, x: number, y: number) => img.data[(y * img.width + x) * 4] === 255;
+        const squares = await render('squares');
+        const fluid = await render('fluid');
+
+        const inside = (r: number, c: number) => r >= 0 && c >= 0 && r < length && c < length;
+        const removed = (r: number, c: number) =>
+            inside(r, c) && qr.isDark(r, c) && isWhite(squares, c * cell + cell / 2, r * cell + cell / 2);
+        const light = (r: number, c: number) => !inside(r, c) || !qr.isDark(r, c) || removed(r, c);
+
+        // [row offset, col offset] of the two neighbours of each corner, and the corner pixel inside the cell
+        const corners = [
+            { a: [-1, 0], b: [0, -1], px: [0, 0] },
+            { a: [-1, 0], b: [0, 1], px: [cell - 1, 0] },
+            { a: [1, 0], b: [0, 1], px: [cell - 1, cell - 1] },
+            { a: [1, 0], b: [0, -1], px: [0, cell - 1] },
+        ];
+        let checked = 0;
+        for (let r = 0; r < length; r++) {
+            for (let c = 0; c < length; c++) {
+                if (!qr.isDark(r, c) || removed(r, c)) continue;
+                for (const { a, b, px } of corners) {
+                    const [ar, ac] = [r + a[0], c + a[1]];
+                    const [br, bc] = [r + b[0], c + b[1]];
+                    if (light(ar, ac) && light(br, bc) && (removed(ar, ac) || removed(br, bc))) {
+                        expect(isWhite(fluid, c * cell + px[0], r * cell + px[1]), `corner of cell ${r},${c}`).toBe(true);
+                        checked++;
+                    }
+                }
+            }
+        }
+        expect(checked).toBeGreaterThan(0);
     });
 
     it('rounded eyes (single radius)', async () => {

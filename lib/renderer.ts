@@ -413,9 +413,10 @@ export async function renderQRCodeToCanvas(
         }
     } else if (props.qrStyle === 'fluid') {
         ctx.fillStyle = props.fgColor;
-        // cells outside the matrix count as light, so border modules can have rounded outer corners.
+        // cells outside the matrix count as light, so border modules can have rounded outer corners;
+        // skipped cells (eyes, removed behind the logo) are not drawn, so they count as light too.
         const isLight = (r: number, c: number) =>
-            r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c);
+            r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c) || shouldSkipCell(r, c);
         for (let row = 0; row < length; row++) {
             for (let col = 0; col < length; col++) {
                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {

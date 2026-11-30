@@ -365,7 +365,7 @@ function renderQRCodeToCanvas(canvas, opts) {
                     else if (props.qrStyle === 'fluid') {
                         ctx.fillStyle = props.fgColor;
                         isLight = function (r, c) {
-                            return r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c);
+                            return r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c) || shouldSkipCell(r, c);
                         };
                         for (row = 0; row < length; row++) {
                             for (col = 0; col < length; col++) {

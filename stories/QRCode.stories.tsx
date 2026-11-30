@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { Meta, StoryObj } from '@storybook/react';
 import { QRCode } from '../lib/index';
 import reactLogo from '../res/react-logo.svg';
@@ -258,7 +259,9 @@ export const MikuExample: Story = {
     ecLevel: 'H',
     eyeColor: { outer: '#666666', inner: '#70b4b8' },
     quietZone: 40,
-    enableCORS: false, // Sonicwire doesn't allow CORS, so this keeps the remote logo loadable
+    // Sonicwire doesn't send CORS headers: with enableCORS: true the logo would fail to load.
+    // With false it loads, but the canvas gets tainted, so download()/toDataURL() won't work for this story.
+    enableCORS: false,
   },
   name: 'Miku example',
 };
