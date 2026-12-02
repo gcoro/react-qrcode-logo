@@ -133,6 +133,23 @@ export const CustomColors: Story = {
   },
 };
 
+// Transparent background: the checkerboard behind the canvas shows through, also inside the logo padding
+export const TransparentBackground: Story = {
+  args: {
+    value: 'https://github.com/gcoro/react-qrcode-logo',
+    size: 250,
+    bgColor: 'transparent',
+    logoImage: reactLogo,
+    logoWidth: 60,
+    logoHeight: 54,
+    logoPadding: 8,
+    logoPaddingStyle: 'circle',
+    style: {
+      background: 'repeating-conic-gradient(#D1D5DB 0% 25%, #FFFFFF 0% 50%) 0 0 / 16px 16px',
+    },
+  },
+};
+
 // Rounded eyes
 export const RoundedEyes: Story = {
   args: {

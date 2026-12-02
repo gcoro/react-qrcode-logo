@@ -426,25 +426,27 @@ function renderQRCodeToCanvas(canvas, opts) {
                     _b = _e.sent(), image = _b.image, event_1 = _b.event;
                     ctx.save();
                     if (logoPadding) {
-                        ctx.beginPath();
-                        ctx.strokeStyle = props.bgColor;
-                        ctx.fillStyle = props.bgColor;
                         dWidthLogoPadding = dWidthLogo + (2 * logoPadding);
                         dHeightLogoPadding = dHeightLogo + (2 * logoPadding);
                         dxLogoPadding = dxLogo + offset - logoPadding;
                         dyLogoPadding = dyLogo + offset - logoPadding;
+                        ctx.beginPath();
                         if (props.logoPaddingStyle === 'circle') {
                             dxCenterLogoPadding = dxLogoPadding + (dWidthLogoPadding / 2);
                             dyCenterLogoPadding = dyLogoPadding + (dHeightLogoPadding / 2);
                             ctx.ellipse(dxCenterLogoPadding, dyCenterLogoPadding, dWidthLogoPadding / 2, dHeightLogoPadding / 2, 0, 0, 2 * Math.PI);
-                            ctx.stroke();
-                            ctx.fill();
                         }
                         else {
                             ctx.roundRect(dxLogoPadding, dyLogoPadding, dWidthLogoPadding, dHeightLogoPadding, props.logoPaddingRadius);
-                            ctx.stroke();
-                            ctx.fill();
                         }
+                        // replace what is under the padding with bgColor: painting bgColor over the modules is not enough when bgColor is (semi-)transparent. 
+                        ctx.globalCompositeOperation = 'destination-out';
+                        ctx.fillStyle = '#000000';
+                        ctx.fill();
+                        ctx.globalCompositeOperation = 'lighter';
+                        ctx.fillStyle = props.bgColor;
+                        ctx.fill();
+                        ctx.globalCompositeOperation = 'source-over';
                     }
                     ctx.globalAlpha = props.logoOpacity;
                     ctx.drawImage(image, dxLogo + offset, dyLogo + offset, dWidthLogo, dHeightLogo);

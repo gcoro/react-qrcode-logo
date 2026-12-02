@@ -4,13 +4,16 @@
 
 ### Features
 
-- Updated `eyeRadius` rendering to use true circular arcs, allowing positional eyes and pupils to become perfectly circular.
+- Updated `eyeRadius` rendering to use true circular arcs, allowing positional eyes and pupils to become perfectly circular
   **Visual change:** with the same `eyeRadius` values, corners now look slightly rounder than before. To get close to the previous look, use a radius about 15% smaller.
 
 ### Fixes
 
-- Fixed UTF-8 encoding for QR code values, including null characters and supplementary Unicode characters such as emoji.
-- Fixed `fluid` style modules spilling into neighboring cells, also rounded the corners in outer sides of the QR code and next to the area cleared by `removeQrCodeBehindLogo`.
+- Fixed UTF-8 encoding for QR code values, including null characters and supplementary Unicode characters such as emoji;
+- Fixed `fluid` style modules spilling into neighboring cells, also rounded the corners in outer sides of the QR code and next to the area cleared by `removeQrCodeBehindLogo`;
+- Fixed transparent and semi-transparent `bgColor`;
+- Fixed `logoPadding` size: the padding area is now exactly `logoPadding` pixels around the logo. It used to be about half a module larger on each side
+  **Visual change:** QR codes with `logoPadding` now show a slightly smaller padding area. To get close to the previous look, add about half a module (`size / moduleCount / 2`) to `logoPadding`.
 
 ## [v4.1.0]
 

@@ -478,26 +478,29 @@ export async function renderQRCodeToCanvas(
             ctx.save();
 
             if (logoPadding) {
-                ctx.beginPath();
-                ctx.strokeStyle = props.bgColor;
-                ctx.fillStyle = props.bgColor;
-
                 const dWidthLogoPadding = dWidthLogo + (2 * logoPadding);
                 const dHeightLogoPadding = dHeightLogo + (2 * logoPadding);
                 const dxLogoPadding = dxLogo + offset - logoPadding;
                 const dyLogoPadding = dyLogo + offset - logoPadding;
 
+                ctx.beginPath();
                 if (props.logoPaddingStyle === 'circle') {
                     const dxCenterLogoPadding = dxLogoPadding + (dWidthLogoPadding / 2);
                     const dyCenterLogoPadding = dyLogoPadding + (dHeightLogoPadding / 2);
                     ctx.ellipse(dxCenterLogoPadding, dyCenterLogoPadding, dWidthLogoPadding / 2, dHeightLogoPadding / 2, 0, 0, 2 * Math.PI);
-                    ctx.stroke();
-                    ctx.fill();
                 } else {
-                    ctx.roundRect(dxLogoPadding, dyLogoPadding, dWidthLogoPadding, dHeightLogoPadding, props.logoPaddingRadius)
-                    ctx.stroke();
-                    ctx.fill();
+                    ctx.roundRect(dxLogoPadding, dyLogoPadding, dWidthLogoPadding, dHeightLogoPadding, props.logoPaddingRadius);
                 }
+
+                // replace what is under the padding with bgColor: painting bgColor over the modules is not enough when bgColor is (semi-)transparent. 
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = props.bgColor;
+                ctx.fill();
+                ctx.globalCompositeOperation = 'source-over';
             }
 
             ctx.globalAlpha = props.logoOpacity;
