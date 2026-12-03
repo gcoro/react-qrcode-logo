@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import qrGenerator from 'qrcode-generator';
 import { createCanvas, Image } from '@napi-rs/canvas';
+import qrGenerator from 'qrcode-generator';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateCanvas, generateDataURL, renderQRCodeToCanvas, utf16to8 } from '../lib/renderer';
 import { decodeText, scan } from './helpers';
 
@@ -11,24 +11,28 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-describe('transparent background', () => {
-    // a real, loadable logo: a red 60×60 square
-    const logoCanvas = createCanvas(60, 60);
-    const logoCtx = logoCanvas.getContext('2d');
-    logoCtx.fillStyle = '#FF0000';
-    logoCtx.fillRect(0, 0, 60, 60);
-    const LOGO = logoCanvas.toDataURL('image/png');
+// A real, loadable logo: a red square (it is stretched to logoWidth × logoHeight).
+// Tests that use it must stub the global Image with the @napi-rs/canvas one.
+const RED_LOGO = (() => {
+    const canvas = createCanvas(60, 60);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FF0000';
+    ctx.fillRect(0, 0, 60, 60);
+    return canvas.toDataURL('image/png');
+})();
 
+const imageData = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+const pixel = (img: ImageData, x: number, y: number) => {
+    const i = (y * img.width + x) * 4;
+    return { r: img.data[i], g: img.data[i + 1], b: img.data[i + 2], a: img.data[i + 3] };
+};
+
+describe('transparent background', () => {
     // size 300 + quietZone 10: the logo covers 130..190, the padding area starts at 110
-    const LOGO_OPTS = { value: VALUE, size: 300, quietZone: 10, logoImage: LOGO, logoWidth: 60, logoPadding: 20 };
+    const LOGO_OPTS = { value: VALUE, size: 300, quietZone: 10, logoImage: RED_LOGO, logoWidth: 60, logoPadding: 20 };
     // a strip of the padding area, left of the logo, away from the antialiased edges
     const PADDING_STRIP = { x0: 114, x1: 127, y0: 150, y1: 170 };
 
-    const imageData = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-    const pixel = (img: ImageData, x: number, y: number) => {
-        const i = (y * img.width + x) * 4;
-        return { r: img.data[i], g: img.data[i + 1], b: img.data[i + 2], a: img.data[i + 3] };
-    };
     const stripPixels = (img: ImageData) => {
         const out = [];
         for (let y = PADDING_STRIP.y0; y <= PADDING_STRIP.y1; y++) {
@@ -111,6 +115,166 @@ describe('transparent background', () => {
         let transparentPixels = 0;
         for (let i = 3; i < img.data.length; i += 4) if (img.data[i] !== 255) transparentPixels++;
         expect(transparentPixels).toBe(0);
+    });
+});
+
+describe('removeQrCodeBehindLogo', () => {
+    type Opts = {
+        value: string; size: number; quietZone?: number; ecLevel?: 'L' | 'M' | 'Q' | 'H';
+        logoWidth: number; logoHeight: number; logoPadding: number; logoPaddingStyle?: 'square' | 'circle';
+    };
+
+    /**
+     * Render with a red logo (black modules on white) and look at every dark module of the matrix:
+     * - removed: nothing of it is drawn (its pixels are covered by the logo or the padding)
+     * - cut: it is drawn only in part, so the padding cuts through it
+     */
+    async function inspectModules(opts: Opts) {
+        const qr = qrGenerator(0, opts.ecLevel ?? 'M');
+        qr.addData(utf16to8(opts.value));
+        qr.make();
+        const length = qr.getModuleCount();
+        const cellSize = opts.size / length;
+        const offset = opts.quietZone ?? 10;
+
+        const img = imageData(await generateCanvas({ ...opts, logoImage: RED_LOGO, removeQrCodeBehindLogo: true }));
+        const isBlack = (x: number, y: number) => {
+            const p = pixel(img, x, y);
+            return p.r < 10 && p.g < 10 && p.b < 10;
+        };
+
+        // the eyes are never removed: a padding large enough is painted over them
+        const inEye = (row: number, col: number) =>
+            (row < 8 && col < 8) || (row < 8 && col >= length - 8) || (row >= length - 8 && col < 8);
+
+        const removed: { row: number; col: number }[] = [];
+        const cut: { row: number; col: number }[] = [];
+        for (let row = 0; row < length; row++) {
+            for (let col = 0; col < length; col++) {
+                if (!qr.isDark(row, col) || inEye(row, col)) continue;
+                // the inside of the cell, 1px away from its edges (antialiasing, rounding to whole pixels)
+                const x0 = Math.round(col * cellSize) + offset + 1;
+                const x1 = Math.round((col + 1) * cellSize) + offset - 2;
+                const y0 = Math.round(row * cellSize) + offset + 1;
+                const y1 = Math.round((row + 1) * cellSize) + offset - 2;
+                let black = 0;
+                let total = 0;
+                for (let y = y0; y <= y1; y++) {
+                    for (let x = x0; x <= x1; x++) {
+                        total++;
+                        if (isBlack(x, y)) black++;
+                    }
+                }
+                if (black === 0) removed.push({ row, col });
+                else if (black < total) cut.push({ row, col });
+            }
+        }
+        return { removed, cut, cellSize, offset };
+    }
+
+    const columns = (cells: { col: number }[]) => [...new Set(cells.map((c) => c.col))].sort((a, b) => a - b);
+
+    // from issue #67: 1px of padding fits in the column the logo already removes
+    it('1px of padding does not remove one more column', async () => {
+        vi.stubGlobal('Image', Image);
+        const opts = { value: 'https://www.example.com/', size: 500, logoWidth: 101, logoHeight: 379, logoPadding: 0 };
+
+        const withoutPadding = await inspectModules(opts);
+        const withPadding = await inspectModules({ ...opts, logoPadding: 1 });
+
+        expect(columns(withPadding.removed)).toEqual(columns(withoutPadding.removed));
+    });
+
+    // from issue #67: the padding used to cover part of the modules next to it
+    it.each(['square', 'circle'] as const)('the padding (%s) does not cut through modules (bug report)', async (logoPaddingStyle) => {
+        vi.stubGlobal('Image', Image);
+        const { removed, cut } = await inspectModules({
+            value: 'https://reactjs.org/', size: 500, quietZone: 20, ecLevel: 'L',
+            logoWidth: 99, logoHeight: 101, logoPadding: 20, logoPaddingStyle,
+        });
+
+        expect(removed.length).toBeGreaterThan(0);
+        expect(cut).toEqual([]);
+    });
+
+    // from issue #67's tall logo: the circle used to have the radius of the logo's longest side,
+    // removing most of the QR code; the ellipse around a 101px wide logo spans the same columns as the logo
+    it('circle padding around a tall logo removes only the columns under it', async () => {
+        vi.stubGlobal('Image', Image);
+        const opts = { value: 'https://www.example.com/', size: 500, logoWidth: 101, logoHeight: 379, logoPadding: 1 };
+
+        const circle = await inspectModules({ ...opts, logoPaddingStyle: 'circle' });
+        const logoOnly = await inspectModules({ ...opts, logoPadding: 0 });
+
+        expect(columns(circle.removed)).toEqual(columns(logoOnly.removed));
+        expect(circle.cut).toEqual([]);
+    });
+
+    // with no padding the ellipse lies inside the logo, whose corners stick out of it: the modules behind them go too
+    it('circle with no padding removes everything behind the logo, like square', async () => {
+        vi.stubGlobal('Image', Image);
+        const opts = { value: VALUE, size: 300, logoWidth: 80, logoHeight: 60, logoPadding: 0 };
+
+        const circle = await inspectModules({ ...opts, logoPaddingStyle: 'circle' });
+        const square = await inspectModules({ ...opts, logoPaddingStyle: 'square' });
+
+        expect(circle.removed).toEqual(square.removed);
+        expect(circle.cut).toEqual([]);
+    });
+
+    // Whole-pixel cells: with fractional ones a module is drawn up to 2px wider than its cell (rounding),
+    // so it would spill into the next cell and the pixels could not tell which module they belong to.
+    const LENGTH = (() => {
+        const qr = qrGenerator(0, 'M');
+        qr.addData(utf16to8(VALUE));
+        qr.make();
+        return qr.getModuleCount();
+    })();
+
+    describe.each(['square', 'circle'] as const)('logoPaddingStyle %s', (logoPaddingStyle) => {
+        describe.each([5, 8, 12, 17].map((cell) => cell * LENGTH))('size %i', (size) => {
+            it.each([1, 7, 20, 33])('logoPadding %i: removes exactly the modules under the logo and its padding', async (logoPadding) => {
+                vi.stubGlobal('Image', Image);
+                // a logo that is not square, so the circle padding is an ellipse
+                const logoWidth = Math.round(size * 0.23);
+                const logoHeight = Math.round(size * 0.17);
+                const { removed, cut, cellSize, offset } = await inspectModules({
+                    value: VALUE, size, logoWidth, logoHeight, logoPadding, logoPaddingStyle,
+                });
+
+                // nothing is cut: every module touching the padding area is removed
+                expect(cut).toEqual([]);
+
+                // nothing more is removed: some point of every removed module (same cell box as the renderer) lies
+                // under the logo or its padding. Points every 0.25px, so allow 0.25px of tolerance.
+                const tolerance = 0.25;
+                const [cx, cy] = [size / 2 + offset, size / 2 + offset];
+                const underLogoOrPadding = (x: number, y: number) => {
+                    const dx = Math.abs(x - cx);
+                    const dy = Math.abs(y - cy);
+                    const underLogo = dx < logoWidth / 2 + tolerance && dy < logoHeight / 2 + tolerance;
+                    if (logoPaddingStyle === 'square') {
+                        return dx < logoWidth / 2 + logoPadding + tolerance && dy < logoHeight / 2 + logoPadding + tolerance;
+                    }
+                    const rx = logoWidth / 2 + logoPadding + tolerance;
+                    const ry = logoHeight / 2 + logoPadding + tolerance;
+                    return underLogo || (dx / rx) ** 2 + (dy / ry) ** 2 < 1;
+                };
+                const outside = removed.filter(({ row, col }) => {
+                    const cellLeft = Math.round(col * cellSize) + offset;
+                    const cellTop = Math.round(row * cellSize) + offset;
+                    const cellRight = cellLeft + Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
+                    const cellBottom = cellTop + Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
+                    for (let y = cellTop; y <= cellBottom; y += 0.25) {
+                        for (let x = cellLeft; x <= cellRight; x += 0.25) {
+                            if (underLogoOrPadding(x, y)) return false;
+                        }
+                    }
+                    return true;
+                });
+                expect(outside).toEqual([]);
+            });
+        });
     });
 });
 

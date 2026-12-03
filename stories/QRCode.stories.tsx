@@ -48,9 +48,31 @@ const meta: Meta<typeof QRCode> = {
       control: { type: 'range', min: 0, max: 1, step: 0.1 },
       description: 'Logo opacity (0-1)',
     },
+    logoPadding: {
+      control: { type: 'range', min: 0, max: 50, step: 1 },
+      description: 'Padding around the logo in pixels, an area with no QR cells',
+    },
+    logoPaddingStyle: {
+      control: 'select',
+      options: ['square', 'circle'],
+      description: 'Shape of the padding area around the logo',
+    },
+    logoPaddingRadius: {
+      control: { type: 'range', min: 0, max: 50, step: 1 },
+      description: 'Corner radius of the padding area, if square. Can also be a DOMPointInit or an array of radii.',
+    },
+    ecLevel: {
+      control: 'select',
+      options: ['L', 'M', 'Q', 'H'],
+      description: 'Error correction level',
+    },
     eyeRadius: {
       control: 'object',
       description: 'Corner radius for the positioning patterns (eyes). Can be a number, array of numbers, or array of objects with outer/inner properties.',
+    },
+    eyeColor: {
+      control: 'object',
+      description: 'Color of the positioning patterns (eyes). Can be a color string, an object with outer/inner colors, or an array of 3 of them (one per eye).',
     },
     quietZone: {
       control: { type: 'range', min: 0, max: 50, step: 5 },
@@ -63,6 +85,10 @@ const meta: Meta<typeof QRCode> = {
     enableCORS: {
       control: 'boolean',
       description: 'Enable CORS for logo image',
+    },
+    pixelRatio: {
+      control: { type: 'range', min: 0.5, max: 4, step: 0.5 },
+      description: 'Scale factor of the canvas (resolution only: the displayed size stays the same). Defaults to window.devicePixelRatio.',
     },
   },
 };
@@ -87,20 +113,49 @@ export const WithLogo: Story = {
     logoWidth: 60,
     logoHeight: 54,
   },
-  name: 'Logo1 (local image)',
+  name: 'Logo',
 };
 
 export const WithRemoteLogo: Story = {
   args: {
     value: 'https://github.com/gcoro/react-qrcode-logo',
-    size: 250,
-    logoImage: 'https://upload.wikimedia.org/wikipedia/commons/a/a7/React-icon.svg',
-    logoWidth: 60,
-    logoHeight: 53,
+    size: 300,
+    logoImage: 'https://octodex.github.com/images/Professortocat_v2.png',
+    logoWidth: 80,
+    logoHeight: 80,
     enableCORS: true,
-    removeQrCodeBehindLogo: true,
   },
-  name: 'Logo2 (remote image + remove QR cells behind logo)',
+  name: 'Logo with remote image',
+};
+
+export const WithPadding: Story = {
+  args: {
+    value: 'https://github.com/gcoro/react-qrcode-logo',
+    size: 300,
+    logoImage: 'https://octodex.github.com/images/Professortocat_v2.png',
+    logoWidth: 80,
+    logoHeight: 80,
+    logoPadding: 12,
+    logoPaddingStyle: 'circle',
+    removeQrCodeBehindLogo: false,
+    ecLevel: 'H'
+  },
+  name: 'Logo with circular logoPadding',
+};
+
+export const RemoveBehindLogoWithPadding: Story = {
+  args: {
+    value: 'https://github.com/gcoro/react-qrcode-logo',
+    size: 300,
+    logoImage: 'https://octodex.github.com/images/Professortocat_v2.png',
+    logoWidth: 80,
+    logoHeight: 80,
+    logoPadding: 14,
+    logoPaddingStyle: 'circle',
+    removeQrCodeBehindLogo: true,
+    ecLevel: 'H'
+  },
+  name: 'Logo with circular logoPadding + removeQrCodeBehindLogo',
 };
 
 // Dots style
@@ -133,7 +188,7 @@ export const CustomColors: Story = {
   },
 };
 
-// Transparent background: the checkerboard behind the canvas shows through, also inside the logo padding
+// Transparent: the checkerboard behind the canvas shows through
 export const TransparentBackground: Story = {
   args: {
     value: 'https://github.com/gcoro/react-qrcode-logo',
@@ -207,28 +262,6 @@ export const LogoWithCustomEyeRadius: Story = {
   },
 };
 
-// Complex example with all features
-export const ComplexExample: Story = {
-  args: {
-    value: 'https://github.com/gcoro/react-qrcode-logo',
-    size: 300,
-    logoImage: reactLogo,
-    logoWidth: 60,
-    logoHeight: 54,
-    logoOpacity: 0.9,
-    qrStyle: 'fluid',
-    eyeRadius: [
-      { outer: [15, 15, 15, 15], inner: [10, 10, 10, 10] },
-      { outer: [15, 15, 15, 15], inner: [10, 10, 10, 10] },
-      { outer: [15, 15, 15, 15], inner: [10, 10, 10, 10] },
-    ],
-    fgColor: '#6366F1',
-    bgColor: '#F3F4F6',
-    quietZone: 20,
-    removeQrCodeBehindLogo: true,
-  },
-};
-
 // Custom eye colors
 export const CustomEyeColors: Story = {
   args: {
@@ -247,6 +280,40 @@ export const CustomEyeColors: Story = {
   },
 };
 
+// Complex example with all features
+export const ComplexExample: Story = {
+  args: {
+    value: 'https://github.com/gcoro/react-qrcode-logo',
+    size: 300,
+    logoImage: reactLogo,
+    logoWidth: 60,
+    logoHeight: 54,
+    logoOpacity: 0.9,
+    qrStyle: 'fluid',
+
+    eyeRadius: [{
+      "outer": [15, 15, 0, 15],
+      "inner": [10, 10, 10, 10]
+    }, {
+      "outer": [15, 15, 15, 0],
+      "inner": [10, 10, 10, 10]
+    }, {
+      "outer": [15, 0, 15, 15],
+      "inner": [10, 10, 10, 10]
+    }],
+
+    fgColor: '#6366F1',
+    bgColor: '#F3F4F6',
+    quietZone: 20,
+    removeQrCodeBehindLogo: true,
+    logoPadding: 6,
+    logoPaddingStyle: 'circle',
+    eyeColor: { outer: '#6366F1', inner: '#F59E0B' },
+    ecLevel: 'H',
+  },
+};
+
+// Example QRCodes from README
 export const ReactExample: Story = {
   args: {
     value: 'React リアクト </> 🐈🎀 ε(´｡•᎑•`)っ 💕',

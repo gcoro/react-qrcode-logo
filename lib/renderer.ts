@@ -246,8 +246,6 @@ function removeCoordinateBehindLogo(
     if (!removeQrCodeBehindLogo || !logoImage) {
         return false;
     }
-    const paddingInCells = Math.ceil(logoPadding / cellSize);
-    const snappedPadding = paddingInCells * cellSize;
 
     const absolute_dxLogo = dxLogo + offset;
     const absolute_dyLogo = dyLogo + offset;
@@ -259,34 +257,33 @@ function removeCoordinateBehindLogo(
     const cellRight = cellLeft + w;
     const cellBottom = cellTop + h;
 
-    if (logoPaddingStyle === 'square') {
-        const logoLeft = absolute_dxLogo - snappedPadding;
-        const logoRight = absolute_dxLogo + dWidthLogo + snappedPadding;
-        const logoTop = absolute_dyLogo - snappedPadding;
-        const logoBottom = absolute_dyLogo + dHeightLogo + snappedPadding;
-
-        const overlapX = cellLeft < logoRight && cellRight > logoLeft;
-        const overlapY = cellTop < logoBottom && cellBottom > logoTop;
-
-        return overlapX && overlapY;
-    }
+    const overlapsRect = (left: number, top: number, right: number, bottom: number) =>
+        cellLeft < right && cellRight > left && cellTop < bottom && cellBottom > top;
 
     if (logoPaddingStyle === 'circle') {
-        const logoCenterX = absolute_dxLogo + dWidthLogo / 2;
-        const logoCenterY = absolute_dyLogo + dHeightLogo / 2;
-        const circleRadius = (Math.max(dWidthLogo, dHeightLogo) / 2) + snappedPadding;
+        if (overlapsRect(absolute_dxLogo, absolute_dyLogo, absolute_dxLogo + dWidthLogo, absolute_dyLogo + dHeightLogo)) {
+            return true;
+        }
 
-        const closestX = Math.max(cellLeft, Math.min(logoCenterX, cellRight));
-        const closestY = Math.max(cellTop, Math.min(logoCenterY, cellBottom));
+        const centerX = absolute_dxLogo + dWidthLogo / 2;
+        const centerY = absolute_dyLogo + dHeightLogo / 2;
+        const radiusX = dWidthLogo / 2 + logoPadding;
+        const radiusY = dHeightLogo / 2 + logoPadding;
 
-        const distanceX = logoCenterX - closestX;
-        const distanceY = logoCenterY - closestY;
-        const distanceSquared = (distanceX * distanceX) + (distanceY * distanceY);
+        const closestX = Math.max(cellLeft, Math.min(centerX, cellRight));
+        const closestY = Math.max(cellTop, Math.min(centerY, cellBottom));
+        const nx = (closestX - centerX) / radiusX;
+        const ny = (closestY - centerY) / radiusY;
 
-        return distanceSquared < (circleRadius * circleRadius);
+        return (nx * nx) + (ny * ny) < 1;
     }
 
-    return false;
+    return overlapsRect(
+        absolute_dxLogo - logoPadding,
+        absolute_dyLogo - logoPadding,
+        absolute_dxLogo + dWidthLogo + logoPadding,
+        absolute_dyLogo + dHeightLogo + logoPadding
+    );
 }
 
 /**

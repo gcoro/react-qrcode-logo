@@ -233,8 +233,6 @@ function removeCoordinateBehindLogo(removeQrCodeBehindLogo, row, col, dWidthLogo
     if (!removeQrCodeBehindLogo || !logoImage) {
         return false;
     }
-    var paddingInCells = Math.ceil(logoPadding / cellSize);
-    var snappedPadding = paddingInCells * cellSize;
     var absolute_dxLogo = dxLogo + offset;
     var absolute_dyLogo = dyLogo + offset;
     var cellLeft = Math.round(col * cellSize) + offset;
@@ -243,27 +241,24 @@ function removeCoordinateBehindLogo(removeQrCodeBehindLogo, row, col, dWidthLogo
     var h = (Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize));
     var cellRight = cellLeft + w;
     var cellBottom = cellTop + h;
-    if (logoPaddingStyle === 'square') {
-        var logoLeft = absolute_dxLogo - snappedPadding;
-        var logoRight = absolute_dxLogo + dWidthLogo + snappedPadding;
-        var logoTop = absolute_dyLogo - snappedPadding;
-        var logoBottom = absolute_dyLogo + dHeightLogo + snappedPadding;
-        var overlapX = cellLeft < logoRight && cellRight > logoLeft;
-        var overlapY = cellTop < logoBottom && cellBottom > logoTop;
-        return overlapX && overlapY;
-    }
+    var overlapsRect = function (left, top, right, bottom) {
+        return cellLeft < right && cellRight > left && cellTop < bottom && cellBottom > top;
+    };
     if (logoPaddingStyle === 'circle') {
-        var logoCenterX = absolute_dxLogo + dWidthLogo / 2;
-        var logoCenterY = absolute_dyLogo + dHeightLogo / 2;
-        var circleRadius = (Math.max(dWidthLogo, dHeightLogo) / 2) + snappedPadding;
-        var closestX = Math.max(cellLeft, Math.min(logoCenterX, cellRight));
-        var closestY = Math.max(cellTop, Math.min(logoCenterY, cellBottom));
-        var distanceX = logoCenterX - closestX;
-        var distanceY = logoCenterY - closestY;
-        var distanceSquared = (distanceX * distanceX) + (distanceY * distanceY);
-        return distanceSquared < (circleRadius * circleRadius);
+        if (overlapsRect(absolute_dxLogo, absolute_dyLogo, absolute_dxLogo + dWidthLogo, absolute_dyLogo + dHeightLogo)) {
+            return true;
+        }
+        var centerX = absolute_dxLogo + dWidthLogo / 2;
+        var centerY = absolute_dyLogo + dHeightLogo / 2;
+        var radiusX = dWidthLogo / 2 + logoPadding;
+        var radiusY = dHeightLogo / 2 + logoPadding;
+        var closestX = Math.max(cellLeft, Math.min(centerX, cellRight));
+        var closestY = Math.max(cellTop, Math.min(centerY, cellBottom));
+        var nx = (closestX - centerX) / radiusX;
+        var ny = (closestY - centerY) / radiusY;
+        return (nx * nx) + (ny * ny) < 1;
     }
-    return false;
+    return overlapsRect(absolute_dxLogo - logoPadding, absolute_dyLogo - logoPadding, absolute_dxLogo + dWidthLogo + logoPadding, absolute_dyLogo + dHeightLogo + logoPadding);
 }
 /**
  *  Load an HTMLImageElement as a Promise so we can await it
