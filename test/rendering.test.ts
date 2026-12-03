@@ -152,11 +152,11 @@ describe('removeQrCodeBehindLogo', () => {
         for (let row = 0; row < length; row++) {
             for (let col = 0; col < length; col++) {
                 if (!qr.isDark(row, col) || inEye(row, col)) continue;
-                // the inside of the cell, 1px away from its edges (antialiasing, rounding to whole pixels)
-                const x0 = Math.round(col * cellSize) + offset + 1;
-                const x1 = Math.round((col + 1) * cellSize) + offset - 2;
-                const y0 = Math.round(row * cellSize) + offset + 1;
-                const y1 = Math.round((row + 1) * cellSize) + offset - 2;
+                // the inside of the cell, 1px away from its edges (the edge of the padding is antialiased)
+                const x0 = Math.round(offset + col * cellSize) + 1;
+                const x1 = Math.round(offset + (col + 1) * cellSize) - 2;
+                const y0 = Math.round(offset + row * cellSize) + 1;
+                const y1 = Math.round(offset + (row + 1) * cellSize) - 2;
                 let black = 0;
                 let total = 0;
                 for (let y = y0; y <= y1; y++) {
@@ -222,17 +222,9 @@ describe('removeQrCodeBehindLogo', () => {
         expect(circle.cut).toEqual([]);
     });
 
-    // Whole-pixel cells: with fractional ones a module is drawn up to 2px wider than its cell (rounding),
-    // so it would spill into the next cell and the pixels could not tell which module they belong to.
-    const LENGTH = (() => {
-        const qr = qrGenerator(0, 'M');
-        qr.addData(utf16to8(VALUE));
-        qr.make();
-        return qr.getModuleCount();
-    })();
-
     describe.each(['square', 'circle'] as const)('logoPaddingStyle %s', (logoPaddingStyle) => {
-        describe.each([5, 8, 12, 17].map((cell) => cell * LENGTH))('size %i', (size) => {
+        // fractional cell sizes (29 modules), and one with whole-pixel cells (29 × 10)
+        describe.each([150, 237, 290, 301, 500])('size %i', (size) => {
             it.each([1, 7, 20, 33])('logoPadding %i: removes exactly the modules under the logo and its padding', async (logoPadding) => {
                 vi.stubGlobal('Image', Image);
                 // a logo that is not square, so the circle padding is an ellipse
@@ -261,10 +253,10 @@ describe('removeQrCodeBehindLogo', () => {
                     return underLogo || (dx / rx) ** 2 + (dy / ry) ** 2 < 1;
                 };
                 const outside = removed.filter(({ row, col }) => {
-                    const cellLeft = Math.round(col * cellSize) + offset;
-                    const cellTop = Math.round(row * cellSize) + offset;
-                    const cellRight = cellLeft + Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
-                    const cellBottom = cellTop + Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
+                    const cellLeft = Math.round(offset + col * cellSize);
+                    const cellTop = Math.round(offset + row * cellSize);
+                    const cellRight = Math.round(offset + (col + 1) * cellSize);
+                    const cellBottom = Math.round(offset + (row + 1) * cellSize);
                     for (let y = cellTop; y <= cellBottom; y += 0.25) {
                         for (let x = cellLeft; x <= cellRight; x += 0.25) {
                             if (underLogoOrPadding(x, y)) return false;
@@ -278,17 +270,71 @@ describe('removeQrCodeBehindLogo', () => {
     });
 });
 
+describe('modules cover exactly their cell', () => {
+    // fractional cell sizes (29 modules), at several pixel ratios
+    describe.each([1, 1.5, 2])('pixelRatio %s', (pixelRatio) => {
+        it.each([100, 151, 237, 301])('size %i: every cell has exactly its own color, eyes included', async (size) => {
+            const quietZone = 10;
+            const qr = qrGenerator(0, 'M');
+            qr.addData(utf16to8(VALUE));
+            qr.make();
+            const length = qr.getModuleCount();
+            const cellSize = size / length;
+
+            const img = imageData(await generateCanvas({ value: VALUE, size, quietZone, pixelRatio }));
+            // the edges of the cells, in pixels of the canvas
+            const edge = (i: number) => Math.round((quietZone + i * cellSize) * pixelRatio);
+
+            const wrongCells: string[] = [];
+            for (let row = 0; row < length; row++) {
+                for (let col = 0; col < length; col++) {
+                    const expected = qr.isDark(row, col) ? 0 : 255;
+                    let wrong = 0;
+                    for (let y = edge(row); y < edge(row + 1); y++) {
+                        for (let x = edge(col); x < edge(col + 1); x++) {
+                            const p = pixel(img, x, y);
+                            if (p.r !== expected || p.g !== expected || p.b !== expected) wrong++;
+                        }
+                    }
+                    if (wrong) wrongCells.push(`${row},${col}: ${wrong}px`);
+                }
+            }
+            expect(wrongCells).toEqual([]);
+
+            // and the quiet zone is untouched
+            let darkInQuietZone = 0;
+            for (let y = 0; y < img.height; y++) {
+                for (let x = 0; x < img.width; x++) {
+                    const inMatrix = x >= edge(0) && x < edge(length) && y >= edge(0) && y < edge(length);
+                    if (!inMatrix && pixel(img, x, y).r !== 255) darkInQuietZone++;
+                }
+            }
+            expect(darkInQuietZone).toBe(0);
+        });
+    });
+});
+
 describe('QR code stays readable with styling options', () => {
     it.each(['squares', 'dots', 'fluid'] as const)('qrStyle %s', async (qrStyle) => {
         expect(await scan({ value: VALUE, qrStyle, size: 300 })).toBe(VALUE);
     });
 
+    // small sizes: about 2 to 5 pixels per module. Modules drawn wider than their cell made most of these unreadable.
+    describe.each(['squares', 'fluid'] as const)('qrStyle %s', (qrStyle) => {
+        it.each([60, 70, 80, 90, 100, 110, 120])('is readable at size %i, any ecLevel', async (size) => {
+            for (const ecLevel of ['L', 'M', 'Q', 'H'] as const) {
+                expect(await scan({ value: VALUE, size, ecLevel, qrStyle }), `ecLevel ${ecLevel}`).toBe(VALUE);
+            }
+        });
+    });
+
+    // 'squares' covers exactly the cells (see above), so fluid must not paint any pixel that squares leaves white
     it.each([
-        { size: 150, ecLevel: 'H' },
-        { size: 151, ecLevel: 'H' },
-        { size: 237, ecLevel: 'M' },
-        { size: 300, ecLevel: 'L' },
-    ] as const)('qrStyle fluid stays inside the cells (size $size, ecLevel $ecLevel)', async (opts) => {
+        { size: 150, ecLevel: 'H', pixelRatio: 1 },
+        { size: 151, ecLevel: 'H', pixelRatio: 1 },
+        { size: 237, ecLevel: 'M', pixelRatio: 1.5 },
+        { size: 300, ecLevel: 'L', pixelRatio: 2 },
+    ] as const)('qrStyle fluid stays inside the cells (size $size, ecLevel $ecLevel, pixelRatio $pixelRatio)', async (opts) => {
         const pixels = async (qrStyle: 'squares' | 'fluid') => {
             const canvas = await generateCanvas({ value: VALUE, ...opts, qrStyle });
             return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;

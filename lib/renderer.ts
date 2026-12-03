@@ -43,6 +43,13 @@ interface ModulePosition {
     col: number;
 }
 
+interface CellBox {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
 /**
  * Encode a string as UTF-8 and return it as a "byte string" (one char per byte), which is what qrcode-generator expects in byte mode.
  * Hand-written (no TextEncoder) so it works in any environment; the output is the same as TextEncoder's:
@@ -79,116 +86,69 @@ export function utf16to8(str: string): string {
 }
 
 /**
- * Fill a single 'fluid' module: a w×h box whose corners are either square or rounded with radius min(w, h) / 2.
+ * Add a rectangle with rounded corners to the current path, as a closed subpath.
+ * Radii order: top-left, top-right, bottom-right, bottom-left. Each one is kept between 0 and half the shorter side.
+ */
+function addRoundedRect(
+    ctx: CanvasRenderingContext2D,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    radii: number[]) {
+
+    const maxRadius = Math.min(right - left, bottom - top) / 2;
+    const [tl, tr, br, bl] = radii.map((r) => Math.max(0, Math.min(r || 0, maxRadius)));
+
+    ctx.moveTo(left + tl, top);
+    ctx.lineTo(right - tr, top);
+    if (tr) ctx.arc(right - tr, top + tr, tr, -Math.PI / 2, 0);
+    ctx.lineTo(right, bottom - br);
+    if (br) ctx.arc(right - br, bottom - br, br, 0, Math.PI / 2);
+    ctx.lineTo(left + bl, bottom);
+    if (bl) ctx.arc(left + bl, bottom - bl, bl, Math.PI / 2, Math.PI);
+    ctx.lineTo(left, top + tl);
+    if (tl) ctx.arc(left + tl, top + tl, tl, Math.PI, 1.5 * Math.PI);
+    ctx.closePath();
+}
+
+/**
+ * Fill a single 'fluid' module: its cell, with corners either square or rounded with radius min(w, h) / 2.
  * Corners order: top-left, top-right, bottom-right, bottom-left.
  */
 function fillFluidModule(
     ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
+    cell: CellBox,
     rounded: [boolean, boolean, boolean, boolean]) {
 
-    const r = Math.min(w, h) / 2;
-    const [tl, tr, br, bl] = rounded.map((isRounded) => (isRounded ? r : 0));
-
+    const r = Math.min(cell.right - cell.left, cell.bottom - cell.top) / 2;
     ctx.beginPath();
-    ctx.moveTo(x + tl, y);
-    ctx.lineTo(x + w - tr, y);
-    if (tr) ctx.arc(x + w - tr, y + tr, tr, -Math.PI / 2, 0);
-    ctx.lineTo(x + w, y + h - br);
-    if (br) ctx.arc(x + w - br, y + h - br, br, 0, Math.PI / 2);
-    ctx.lineTo(x + bl, y + h);
-    if (bl) ctx.arc(x + bl, y + h - bl, bl, Math.PI / 2, Math.PI);
-    ctx.lineTo(x, y + tl);
-    if (tl) ctx.arc(x + tl, y + tl, tl, Math.PI, 1.5 * Math.PI);
-    ctx.closePath();
+    addRoundedRect(ctx, cell.left, cell.top, cell.right, cell.bottom, rounded.map((isRounded) => (isRounded ? r : 0)));
     ctx.fill();
 }
 
 /**
- * Draw a rounded square in the canvas
- */
-function drawRoundedSquare(
-    lineWidth: number,
-    x: number,
-    y: number,
-    size: number,
-    color: string,
-    radii: number | number[],
-    fill: boolean,
-    ctx: CanvasRenderingContext2D) {
-
-    ctx.lineWidth = lineWidth;
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-
-    // Adjust coordinates so that the outside of the stroke is aligned to the edges
-    y += lineWidth / 2;
-    x += lineWidth / 2;
-    size -= lineWidth;
-
-    if (!Array.isArray(radii)) {
-        radii = [radii, radii, radii, radii];
-    }
-
-    // Radius should not be greater than half the size or less than zero
-    radii = radii.map((r) => {
-        r = Math.min(r, size / 2);
-        return (r < 0) ? 0 : r;
-    });
-
-    const rTopLeft = radii[0] || 0;
-    const rTopRight = radii[1] || 0;
-    const rBottomRight = radii[2] || 0;
-    const rBottomLeft = radii[3] || 0;
-
-    ctx.beginPath();
-
-    ctx.moveTo(x + rTopLeft, y);
-
-    ctx.lineTo(x + size - rTopRight, y);
-    if (rTopRight) ctx.arc(x + size - rTopRight, y + rTopRight, rTopRight, -Math.PI / 2, 0);
-
-    ctx.lineTo(x + size, y + size - rBottomRight);
-    if (rBottomRight) ctx.arc(x + size - rBottomRight, y + size - rBottomRight, rBottomRight, 0, Math.PI / 2);
-
-    ctx.lineTo(x + rBottomLeft, y + size);
-    if (rBottomLeft) ctx.arc(x + rBottomLeft, y + size - rBottomLeft, rBottomLeft, Math.PI / 2, Math.PI);
-
-    ctx.lineTo(x, y + rTopLeft);
-    if (rTopLeft) ctx.arc(x + rTopLeft, y + rTopLeft, rTopLeft, Math.PI, 1.5 * Math.PI);
-
-    ctx.closePath();
-
-    ctx.stroke();
-    if (fill) {
-        ctx.fill();
-    }
-}
-
-/**
- * Draw a single positional pattern eye.
+ * Draw a single positional pattern eye: a ring 7 modules wide and 1 module thick, with a 3×3 modules pupil.
+ * Every edge lies on the edges of the cells, so the eye is aligned with the other modules.
  */
 function drawPositioningPattern(
     ctx: CanvasRenderingContext2D,
+    cellEdge: (i: number) => number,
     cellSize: number,
-    offset: number,
     row: number,
     col: number,
     color: EyeColor,
     radii: CornerRadii = [0, 0, 0, 0]) {
 
-    const lineWidth = Math.ceil(cellSize);
+    const toCorners = (r: number | [number, number, number, number]) => (Array.isArray(r) ? r : [r, r, r, r]);
 
-    let radiiOuter: number | [number, number, number, number];
-    let radiiInner: number | [number, number, number, number];
+    let radiiOuter: number[];
+    let radiiInner: number[];
     if (typeof radii !== 'number' && !Array.isArray(radii)) {
-        radiiOuter = radii.outer || 0;
-        radiiInner = radii.inner || 0;
+        radiiOuter = toCorners(radii.outer || 0);
+        radiiInner = toCorners(radii.inner || 0);
     } else {
-        radiiOuter = radii;
+        radiiOuter = toCorners(radii);
         radiiInner = radiiOuter;
     }
 
@@ -202,18 +162,26 @@ function drawPositioningPattern(
         colorInner = color;
     }
 
-    let y = (row * cellSize) + offset;
-    let x = (col * cellSize) + offset;
-    let size = cellSize * 7;
+    const half = cellSize / 2;
+    const clamp = (r: number, max: number) => Math.max(0, Math.min(r || 0, max));
+    const outer = radiiOuter.map((r) => clamp(r, 3 * cellSize));
+    const inner = radiiInner.map((r) => clamp(r, cellSize));
 
     // Outer box
-    drawRoundedSquare(lineWidth, x, y, size, colorOuter, radiiOuter, false, ctx);
+    ctx.fillStyle = colorOuter;
+    ctx.beginPath();
+    addRoundedRect(ctx, cellEdge(col), cellEdge(row), cellEdge(col + 7), cellEdge(row + 7),
+        outer.map((r) => (r > 0 ? r + half : 0)));
+    addRoundedRect(ctx, cellEdge(col + 1), cellEdge(row + 1), cellEdge(col + 6), cellEdge(row + 6),
+        outer.map((r) => Math.max(0, r - half)));
+    ctx.fill('evenodd');
 
     // Inner box
-    size = cellSize * 3;
-    y += cellSize * 2;
-    x += cellSize * 2;
-    drawRoundedSquare(lineWidth, x, y, size, colorInner, radiiInner, true, ctx);
+    ctx.fillStyle = colorInner;
+    ctx.beginPath();
+    addRoundedRect(ctx, cellEdge(col + 2), cellEdge(row + 2), cellEdge(col + 5), cellEdge(row + 5),
+        inner.map((r) => (r > 0 ? r + half : 0)));
+    ctx.fill();
 };
 
 /**
@@ -231,13 +199,11 @@ function isInPositioninZone(row: number, col: number, zones: ModulePosition[]) {
  */
 function removeCoordinateBehindLogo(
     removeQrCodeBehindLogo: boolean,
-    row: number,
-    col: number,
+    cell: CellBox,
     dWidthLogo: number,
     dHeightLogo: number,
     dxLogo: number,
     dyLogo: number,
-    cellSize: number,
     offset: number,
     logoImage?: string,
     logoPadding: number = 0,
@@ -250,12 +216,7 @@ function removeCoordinateBehindLogo(
     const absolute_dxLogo = dxLogo + offset;
     const absolute_dyLogo = dyLogo + offset;
 
-    const cellLeft = Math.round(col * cellSize) + offset;
-    const cellTop = Math.round(row * cellSize) + offset;
-    const w = (Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize));
-    const h = (Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize));
-    const cellRight = cellLeft + w;
-    const cellBottom = cellTop + h;
+    const { left: cellLeft, top: cellTop, right: cellRight, bottom: cellBottom } = cell;
 
     const overlapsRect = (left: number, top: number, right: number, bottom: number) =>
         cellLeft < right && cellRight > left && cellTop < bottom && cellBottom > top;
@@ -369,40 +330,41 @@ export async function renderQRCodeToCanvas(
 
     const offset = quietZone;
 
+    // edge of the i-th row (or column) of cells, rounded to whole pixels of the canvas (pixelRatio included).
+    const cellEdge = (i: number) => Math.round((offset + i * cellSize) * scale) / scale;
+    const cellBox = (row: number, col: number): CellBox => ({
+        left: cellEdge(col),
+        top: cellEdge(row),
+        right: cellEdge(col + 1),
+        bottom: cellEdge(row + 1),
+    });
+
     const positioningZones: ModulePosition[] = [
         { row: 0, col: 0 },
         { row: 0, col: length - 7 },
         { row: length - 7, col: 0 },
     ];
 
-    ctx.strokeStyle = props.fgColor;
-
     const shouldSkipCell = (row: number, col: number): boolean =>
         isInPositioninZone(row, col, positioningZones) ||
         removeCoordinateBehindLogo(
             props.removeQrCodeBehindLogo,
-            row, col,
+            cellBox(row, col),
             dWidthLogo, dHeightLogo,
             dxLogo, dyLogo,
-            cellSize, offset,
+            offset,
             props.logoImage, logoPadding, props.logoPaddingStyle
         );
 
     if (props.qrStyle === 'dots') {
         ctx.fillStyle = props.fgColor;
-        const radius = cellSize / 2;
+        const radius = (cellSize / 2) * 0.75;
         for (let row = 0; row < length; row++) {
             for (let col = 0; col < length; col++) {
                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
+                    const cell = cellBox(row, col);
                     ctx.beginPath();
-                    ctx.arc(
-                        Math.round(col * cellSize) + radius + offset,
-                        Math.round(row * cellSize) + radius + offset,
-                        (radius / 100) * 75,
-                        0,
-                        2 * Math.PI,
-                        false
-                    );
+                    ctx.arc((cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2, radius, 0, 2 * Math.PI, false);
                     ctx.closePath();
                     ctx.fill();
                 }
@@ -421,23 +383,17 @@ export async function renderQRCodeToCanvas(
                     const down = isLight(row + 1, col);
                     const left = isLight(row, col - 1);
                     const right = isLight(row, col + 1);
-                    // same cell box as 'squares', so the module never spills into neighbouring cells
-                    const x = Math.round(col * cellSize) + offset;
-                    const y = Math.round(row * cellSize) + offset;
-                    const w = Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
-                    const h = Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
-                    fillFluidModule(ctx, x, y, w, h, [up && left, up && right, down && right, down && left]);
+                    fillFluidModule(ctx, cellBox(row, col), [up && left, up && right, down && right, down && left]);
                 }
             }
         }
     } else {
+        ctx.fillStyle = props.fgColor;
         for (let row = 0; row < length; row++) {
             for (let col = 0; col < length; col++) {
                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
-                    ctx.fillStyle = props.fgColor;
-                    const w = Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
-                    const h = Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
-                    ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset, w, h);
+                    const cell = cellBox(row, col);
+                    ctx.fillRect(cell.left, cell.top, cell.right - cell.left, cell.bottom - cell.top);
                 }
             }
         }
@@ -465,7 +421,7 @@ export async function renderQRCodeToCanvas(
             color = opts.eyeColor as EyeColor;
         }
 
-        drawPositioningPattern(ctx, cellSize, offset, row, col, color, radii as CornerRadii);
+        drawPositioningPattern(ctx, cellEdge, cellSize, row, col, color, radii as CornerRadii);
     }
 
     if (props.logoImage) {

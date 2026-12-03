@@ -14,7 +14,8 @@
 - Fixed transparent and semi-transparent `bgColor`;
 - Fixed `logoPadding` size: the padding area is now exactly `logoPadding` pixels around the logo. It used to be about half a module larger on each side
   **Visual change:** QR codes with `logoPadding` now show a slightly smaller padding area. To get close to the previous look, add about half a module (`size / moduleCount / 2`) to `logoPadding`;
-- Fixed `removeQrCodeBehindLogo` removing too many modules with `logoPadding`, with `logoPaddingStyle: 'circle'` and a logo that is not square.
+- Fixed `removeQrCodeBehindLogo` removing too many modules with `logoPadding`, with `logoPaddingStyle: 'circle'` and a logo that is not square;
+- Fixed modules drawn sometimes wider than their cell.
 
 ## [v4.1.0]
 

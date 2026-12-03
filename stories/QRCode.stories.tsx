@@ -205,6 +205,19 @@ export const TransparentBackground: Story = {
   },
 };
 
+export const TransparentForeground: Story = {
+  args: {
+    value: 'https://github.com/gcoro/react-qrcode-logo',
+    size: 250,
+    bgColor: 'transparent',
+    fgColor: 'rgba(255, 0, 0, 0.5)',
+    logoImage: reactLogo,
+    logoWidth: 60,
+    logoHeight: 54,
+  },
+  name: 'Semi-transparent foreground',
+};
+
 // Rounded eyes
 export const RoundedEyes: Story = {
   args: {
