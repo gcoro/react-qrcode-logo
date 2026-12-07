@@ -46,11 +46,28 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
         if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
     }
 };
+var __read = (this && this.__read) || function (o, n) {
+    var m = typeof Symbol === "function" && o[Symbol.iterator];
+    if (!m) return o;
+    var i = m.call(o), r, ar = [], e;
+    try {
+        while ((n === void 0 || n-- > 0) && !(r = i.next()).done) ar.push(r.value);
+    }
+    catch (error) { e = { error: error }; }
+    finally {
+        try {
+            if (r && !r.done && (m = i["return"])) m.call(i);
+        }
+        finally { if (e) throw e.error; }
+    }
+    return ar;
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DEFAULT_PROPS = void 0;
+exports.utf16to8 = utf16to8;
 exports.renderQRCodeToCanvas = renderQRCodeToCanvas;
 exports.generateCanvas = generateCanvas;
 exports.generateDataURL = generateDataURL;
@@ -58,83 +75,90 @@ exports.generateBlob = generateBlob;
 exports.downloadQRCode = downloadQRCode;
 var qrcode_generator_1 = __importDefault(require("qrcode-generator"));
 var utils_1 = require("./utils");
+/**
+ * Encode a string as UTF-8 and return it as a "byte string" (one char per byte), which is what qrcode-generator expects in byte mode.
+ * Hand-written (no TextEncoder) so it works in any environment; the output is the same as TextEncoder's:
+ * surrogate pairs (emoji, chars above U+FFFF) become one 4-byte sequence, U+0000 is a single 0x00 byte,
+ * and lone surrogates are replaced with U+FFFD.
+ * @internal exported only for tests, not part of the public API
+ */
 function utf16to8(str) {
-    var out = '', i, c;
-    var len = str.length;
-    for (i = 0; i < len; i++) {
-        c = str.charCodeAt(i);
-        if ((c >= 0x0001) && (c <= 0x007F)) {
-            out += str.charAt(i);
+    var out = '';
+    for (var i = 0; i < str.length; i++) {
+        var c = str.charCodeAt(i);
+        // combine a surrogate pair into a single code point
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+            var next = str.charCodeAt(i + 1);
+            if (next >= 0xDC00 && next <= 0xDFFF) {
+                c = 0x10000 + ((c - 0xD800) << 10) + (next - 0xDC00);
+                i++;
+            }
         }
-        else if (c > 0x07FF) {
-            out += String.fromCharCode(0xE0 | ((c >> 12) & 0x0F));
-            out += String.fromCharCode(0x80 | ((c >> 6) & 0x3F));
-            out += String.fromCharCode(0x80 | ((c >> 0) & 0x3F));
+        // lone surrogates are not valid code points
+        if (c >= 0xD800 && c <= 0xDFFF)
+            c = 0xFFFD;
+        if (c < 0x80) {
+            out += String.fromCharCode(c);
+        }
+        else if (c < 0x800) {
+            out += String.fromCharCode(0xC0 | (c >> 6), 0x80 | (c & 0x3F));
+        }
+        else if (c < 0x10000) {
+            out += String.fromCharCode(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
         }
         else {
-            out += String.fromCharCode(0xC0 | ((c >> 6) & 0x1F));
-            out += String.fromCharCode(0x80 | ((c >> 0) & 0x3F));
+            out += String.fromCharCode(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 0x3F), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
         }
     }
     return out;
 }
 /**
- * Draw a rounded square in the canvas
+ * Add a rectangle with rounded corners to the current path, as a closed subpath.
+ * Radii order: top-left, top-right, bottom-right, bottom-left. Each one is kept between 0 and half the shorter side.
  */
-function drawRoundedSquare(lineWidth, x, y, size, color, radii, fill, ctx) {
-    ctx.lineWidth = lineWidth;
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-    // Adjust coordinates so that the outside of the stroke is aligned to the edges
-    y += lineWidth / 2;
-    x += lineWidth / 2;
-    size -= lineWidth;
-    if (!Array.isArray(radii)) {
-        radii = [radii, radii, radii, radii];
-    }
-    // Radius should not be greater than half the size or less than zero
-    radii = radii.map(function (r) {
-        r = Math.min(r, size / 2);
-        return (r < 0) ? 0 : r;
-    });
-    var rTopLeft = radii[0] || 0;
-    var rTopRight = radii[1] || 0;
-    var rBottomRight = radii[2] || 0;
-    var rBottomLeft = radii[3] || 0;
-    ctx.beginPath();
-    ctx.moveTo(x + rTopLeft, y);
-    ctx.lineTo(x + size - rTopRight, y);
-    if (rTopRight)
-        ctx.quadraticCurveTo(x + size, y, x + size, y + rTopRight);
-    ctx.lineTo(x + size, y + size - rBottomRight);
-    if (rBottomRight)
-        ctx.quadraticCurveTo(x + size, y + size, x + size - rBottomRight, y + size);
-    ctx.lineTo(x + rBottomLeft, y + size);
-    if (rBottomLeft)
-        ctx.quadraticCurveTo(x, y + size, x, y + size - rBottomLeft);
-    ctx.lineTo(x, y + rTopLeft);
-    if (rTopLeft)
-        ctx.quadraticCurveTo(x, y, x + rTopLeft, y);
+function addRoundedRect(ctx, left, top, right, bottom, radii) {
+    var maxRadius = Math.min(right - left, bottom - top) / 2;
+    var _a = __read(radii.map(function (r) { return Math.max(0, Math.min(r || 0, maxRadius)); }), 4), tl = _a[0], tr = _a[1], br = _a[2], bl = _a[3];
+    ctx.moveTo(left + tl, top);
+    ctx.lineTo(right - tr, top);
+    if (tr)
+        ctx.arc(right - tr, top + tr, tr, -Math.PI / 2, 0);
+    ctx.lineTo(right, bottom - br);
+    if (br)
+        ctx.arc(right - br, bottom - br, br, 0, Math.PI / 2);
+    ctx.lineTo(left + bl, bottom);
+    if (bl)
+        ctx.arc(left + bl, bottom - bl, bl, Math.PI / 2, Math.PI);
+    ctx.lineTo(left, top + tl);
+    if (tl)
+        ctx.arc(left + tl, top + tl, tl, Math.PI, 1.5 * Math.PI);
     ctx.closePath();
-    ctx.stroke();
-    if (fill) {
-        ctx.fill();
-    }
 }
 /**
- * Draw a single positional pattern eye.
+ * Fill a single 'fluid' module: its cell, with corners either square or rounded with radius min(w, h) / 2.
+ * Corners order: top-left, top-right, bottom-right, bottom-left.
  */
-function drawPositioningPattern(ctx, cellSize, offset, row, col, color, radii) {
+function fillFluidModule(ctx, cell, rounded) {
+    var r = Math.min(cell.right - cell.left, cell.bottom - cell.top) / 2;
+    ctx.beginPath();
+    addRoundedRect(ctx, cell.left, cell.top, cell.right, cell.bottom, rounded.map(function (isRounded) { return (isRounded ? r : 0); }));
+    ctx.fill();
+}
+/**
+ * Draw a single positional pattern eye: a ring 7 modules wide and 1 module thick, with a 3×3 modules pupil.
+ * Every edge lies on the edges of the cells, so the eye is aligned with the other modules.
+ */
+function drawPositioningPattern(ctx, cellEdge, cellSize, row, col, color, radii) {
     if (radii === void 0) { radii = [0, 0, 0, 0]; }
-    var lineWidth = Math.ceil(cellSize);
+    var toCorners = function (r) { return (Array.isArray(r) ? r : [r, r, r, r]); };
     var radiiOuter;
     var radiiInner;
     if (typeof radii !== 'number' && !Array.isArray(radii)) {
-        radiiOuter = radii.outer || 0;
-        radiiInner = radii.inner || 0;
+        radiiOuter = toCorners(radii.outer || 0);
+        radiiInner = toCorners(radii.inner || 0);
     }
     else {
-        radiiOuter = radii;
+        radiiOuter = toCorners(radii);
         radiiInner = radiiOuter;
     }
     var colorOuter;
@@ -147,16 +171,21 @@ function drawPositioningPattern(ctx, cellSize, offset, row, col, color, radii) {
         colorOuter = color;
         colorInner = color;
     }
-    var y = (row * cellSize) + offset;
-    var x = (col * cellSize) + offset;
-    var size = cellSize * 7;
+    var half = cellSize / 2;
+    var clamp = function (r, max) { return Math.max(0, Math.min(r || 0, max)); };
+    var outer = radiiOuter.map(function (r) { return clamp(r, 3 * cellSize); });
+    var inner = radiiInner.map(function (r) { return clamp(r, cellSize); });
     // Outer box
-    drawRoundedSquare(lineWidth, x, y, size, colorOuter, radiiOuter, false, ctx);
+    ctx.fillStyle = colorOuter;
+    ctx.beginPath();
+    addRoundedRect(ctx, cellEdge(col), cellEdge(row), cellEdge(col + 7), cellEdge(row + 7), outer.map(function (r) { return (r > 0 ? r + half : 0); }));
+    addRoundedRect(ctx, cellEdge(col + 1), cellEdge(row + 1), cellEdge(col + 6), cellEdge(row + 6), outer.map(function (r) { return Math.max(0, r - half); }));
+    ctx.fill('evenodd');
     // Inner box
-    size = cellSize * 3;
-    y += cellSize * 2;
-    x += cellSize * 2;
-    drawRoundedSquare(lineWidth, x, y, size, colorInner, radiiInner, true, ctx);
+    ctx.fillStyle = colorInner;
+    ctx.beginPath();
+    addRoundedRect(ctx, cellEdge(col + 2), cellEdge(row + 2), cellEdge(col + 5), cellEdge(row + 5), inner.map(function (r) { return (r > 0 ? r + half : 0); }));
+    ctx.fill();
 }
 ;
 /**
@@ -169,43 +198,33 @@ function isInPositioninZone(row, col, zones) {
 /**
  * Checks whether the coordinate is behind the logo and needs to be removed. true if the coordinate is behind the logo and needs to be removed.
  */
-function removeCoordinateBehindLogo(removeQrCodeBehindLogo, row, col, dWidthLogo, dHeightLogo, dxLogo, dyLogo, cellSize, offset, logoImage, logoPadding, logoPaddingStyle) {
+function removeCoordinateBehindLogo(removeQrCodeBehindLogo, cell, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, logoImage, logoPadding, logoPaddingStyle) {
     if (logoPadding === void 0) { logoPadding = 0; }
     if (logoPaddingStyle === void 0) { logoPaddingStyle = 'square'; }
     if (!removeQrCodeBehindLogo || !logoImage) {
         return false;
     }
-    var paddingInCells = Math.ceil(logoPadding / cellSize);
-    var snappedPadding = paddingInCells * cellSize;
     var absolute_dxLogo = dxLogo + offset;
     var absolute_dyLogo = dyLogo + offset;
-    var cellLeft = Math.round(col * cellSize) + offset;
-    var cellTop = Math.round(row * cellSize) + offset;
-    var w = (Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize));
-    var h = (Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize));
-    var cellRight = cellLeft + w;
-    var cellBottom = cellTop + h;
-    if (logoPaddingStyle === 'square') {
-        var logoLeft = absolute_dxLogo - snappedPadding;
-        var logoRight = absolute_dxLogo + dWidthLogo + snappedPadding;
-        var logoTop = absolute_dyLogo - snappedPadding;
-        var logoBottom = absolute_dyLogo + dHeightLogo + snappedPadding;
-        var overlapX = cellLeft < logoRight && cellRight > logoLeft;
-        var overlapY = cellTop < logoBottom && cellBottom > logoTop;
-        return overlapX && overlapY;
-    }
+    var cellLeft = cell.left, cellTop = cell.top, cellRight = cell.right, cellBottom = cell.bottom;
+    var overlapsRect = function (left, top, right, bottom) {
+        return cellLeft < right && cellRight > left && cellTop < bottom && cellBottom > top;
+    };
     if (logoPaddingStyle === 'circle') {
-        var logoCenterX = absolute_dxLogo + dWidthLogo / 2;
-        var logoCenterY = absolute_dyLogo + dHeightLogo / 2;
-        var circleRadius = (Math.max(dWidthLogo, dHeightLogo) / 2) + snappedPadding;
-        var closestX = Math.max(cellLeft, Math.min(logoCenterX, cellRight));
-        var closestY = Math.max(cellTop, Math.min(logoCenterY, cellBottom));
-        var distanceX = logoCenterX - closestX;
-        var distanceY = logoCenterY - closestY;
-        var distanceSquared = (distanceX * distanceX) + (distanceY * distanceY);
-        return distanceSquared < (circleRadius * circleRadius);
+        if (overlapsRect(absolute_dxLogo, absolute_dyLogo, absolute_dxLogo + dWidthLogo, absolute_dyLogo + dHeightLogo)) {
+            return true;
+        }
+        var centerX = absolute_dxLogo + dWidthLogo / 2;
+        var centerY = absolute_dyLogo + dHeightLogo / 2;
+        var radiusX = dWidthLogo / 2 + logoPadding;
+        var radiusY = dHeightLogo / 2 + logoPadding;
+        var closestX = Math.max(cellLeft, Math.min(centerX, cellRight));
+        var closestY = Math.max(cellTop, Math.min(centerY, cellBottom));
+        var nx = (closestX - centerX) / radiusX;
+        var ny = (closestY - centerY) / radiusY;
+        return (nx * nx) + (ny * ny) < 1;
     }
-    return false;
+    return overlapsRect(absolute_dxLogo - logoPadding, absolute_dyLogo - logoPadding, absolute_dxLogo + dWidthLogo + logoPadding, absolute_dyLogo + dHeightLogo + logoPadding);
 }
 /**
  *  Load an HTMLImageElement as a Promise so we can await it
@@ -246,7 +265,7 @@ exports.DEFAULT_PROPS = {
  */
 function renderQRCodeToCanvas(canvas, opts) {
     return __awaiter(this, void 0, void 0, function () {
-        var props, ctx, size, quietZone, logoWidth, logoHeight, logoPadding, qrCode, canvasSize, length, cellSize, scale, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, positioningZones, shouldSkipCell, radius, row, col, radius, row, col, roundedCorners, w, h, row, col, w, h, i, _a, row, col, radii, color, _b, image, event_1, dWidthLogoPadding, dHeightLogoPadding, dxLogoPadding, dyLogoPadding, dxCenterLogoPadding, dyCenterLogoPadding, err_1;
+        var props, ctx, size, quietZone, logoWidth, logoHeight, logoPadding, qrCode, canvasSize, length, cellSize, scale, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, cellEdge, cellBox, positioningZones, shouldSkipCell, radius, row, col, cell, isLight, row, col, up, down, left, right, row, col, cell, i, _a, row, col, radii, color, _b, image, event_1, dWidthLogoPadding, dHeightLogoPadding, dxLogoPadding, dyLogoPadding, dxCenterLogoPadding, dyCenterLogoPadding, err_1;
         var _c, _d;
         return __generator(this, function (_e) {
             switch (_e.label) {
@@ -280,24 +299,31 @@ function renderQRCodeToCanvas(canvas, opts) {
                     ctx.fillStyle = props.bgColor;
                     ctx.fillRect(0, 0, canvasSize, canvasSize);
                     offset = quietZone;
+                    cellEdge = function (i) { return Math.round((offset + i * cellSize) * scale) / scale; };
+                    cellBox = function (row, col) { return ({
+                        left: cellEdge(col),
+                        top: cellEdge(row),
+                        right: cellEdge(col + 1),
+                        bottom: cellEdge(row + 1),
+                    }); };
                     positioningZones = [
                         { row: 0, col: 0 },
                         { row: 0, col: length - 7 },
                         { row: length - 7, col: 0 },
                     ];
-                    ctx.strokeStyle = props.fgColor;
                     shouldSkipCell = function (row, col) {
                         return isInPositioninZone(row, col, positioningZones) ||
-                            removeCoordinateBehindLogo(props.removeQrCodeBehindLogo, row, col, dWidthLogo, dHeightLogo, dxLogo, dyLogo, cellSize, offset, props.logoImage, logoPadding, props.logoPaddingStyle);
+                            removeCoordinateBehindLogo(props.removeQrCodeBehindLogo, cellBox(row, col), dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, props.logoImage, logoPadding, props.logoPaddingStyle);
                     };
                     if (props.qrStyle === 'dots') {
                         ctx.fillStyle = props.fgColor;
-                        radius = cellSize / 2;
+                        radius = (cellSize / 2) * 0.75;
                         for (row = 0; row < length; row++) {
                             for (col = 0; col < length; col++) {
                                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
+                                    cell = cellBox(row, col);
                                     ctx.beginPath();
-                                    ctx.arc(Math.round(col * cellSize) + radius + offset, Math.round(row * cellSize) + radius + offset, (radius / 100) * 75, 0, 2 * Math.PI, false);
+                                    ctx.arc((cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2, radius, 0, 2 * Math.PI, false);
                                     ctx.closePath();
                                     ctx.fill();
                                 }
@@ -305,46 +331,29 @@ function renderQRCodeToCanvas(canvas, opts) {
                         }
                     }
                     else if (props.qrStyle === 'fluid') {
-                        radius = Math.ceil(cellSize / 2);
+                        ctx.fillStyle = props.fgColor;
+                        isLight = function (r, c) {
+                            return r < 0 || c < 0 || r >= length || c >= length || !qrCode.isDark(r, c) || shouldSkipCell(r, c);
+                        };
                         for (row = 0; row < length; row++) {
                             for (col = 0; col < length; col++) {
                                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
-                                    roundedCorners = [false, false, false, false];
-                                    if ((row > 0 && !qrCode.isDark(row - 1, col)) && (col > 0 && !qrCode.isDark(row, col - 1)))
-                                        roundedCorners[0] = true;
-                                    if ((row > 0 && !qrCode.isDark(row - 1, col)) && (col < length - 1 && !qrCode.isDark(row, col + 1)))
-                                        roundedCorners[1] = true;
-                                    if ((row < length - 1 && !qrCode.isDark(row + 1, col)) && (col < length - 1 && !qrCode.isDark(row, col + 1)))
-                                        roundedCorners[2] = true;
-                                    if ((row < length - 1 && !qrCode.isDark(row + 1, col)) && (col > 0 && !qrCode.isDark(row, col - 1)))
-                                        roundedCorners[3] = true;
-                                    w = (Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize));
-                                    h = (Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize));
-                                    ctx.fillStyle = props.fgColor;
-                                    ctx.beginPath();
-                                    ctx.arc(Math.round(col * cellSize) + radius + offset, Math.round(row * cellSize) + radius + offset, radius, 0, 2 * Math.PI, false);
-                                    ctx.closePath();
-                                    ctx.fill();
-                                    if (!roundedCorners[0])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset, w / 2, h / 2);
-                                    if (!roundedCorners[1])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset + Math.floor(w / 2), Math.round(row * cellSize) + offset, w / 2, h / 2);
-                                    if (!roundedCorners[2])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset + Math.floor(w / 2), Math.round(row * cellSize) + offset + Math.floor(h / 2), w / 2, h / 2);
-                                    if (!roundedCorners[3])
-                                        ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset + Math.floor(h / 2), w / 2, h / 2);
+                                    up = isLight(row - 1, col);
+                                    down = isLight(row + 1, col);
+                                    left = isLight(row, col - 1);
+                                    right = isLight(row, col + 1);
+                                    fillFluidModule(ctx, cellBox(row, col), [up && left, up && right, down && right, down && left]);
                                 }
                             }
                         }
                     }
                     else {
+                        ctx.fillStyle = props.fgColor;
                         for (row = 0; row < length; row++) {
                             for (col = 0; col < length; col++) {
                                 if (qrCode.isDark(row, col) && !shouldSkipCell(row, col)) {
-                                    ctx.fillStyle = props.fgColor;
-                                    w = Math.ceil((col + 1) * cellSize) - Math.floor(col * cellSize);
-                                    h = Math.ceil((row + 1) * cellSize) - Math.floor(row * cellSize);
-                                    ctx.fillRect(Math.round(col * cellSize) + offset, Math.round(row * cellSize) + offset, w, h);
+                                    cell = cellBox(row, col);
+                                    ctx.fillRect(cell.left, cell.top, cell.right - cell.left, cell.bottom - cell.top);
                                 }
                             }
                         }
@@ -369,7 +378,7 @@ function renderQRCodeToCanvas(canvas, opts) {
                         else {
                             color = opts.eyeColor;
                         }
-                        drawPositioningPattern(ctx, cellSize, offset, row, col, color, radii);
+                        drawPositioningPattern(ctx, cellEdge, cellSize, row, col, color, radii);
                     }
                     if (!props.logoImage) return [3 /*break*/, 4];
                     _e.label = 1;
@@ -380,25 +389,27 @@ function renderQRCodeToCanvas(canvas, opts) {
                     _b = _e.sent(), image = _b.image, event_1 = _b.event;
                     ctx.save();
                     if (logoPadding) {
-                        ctx.beginPath();
-                        ctx.strokeStyle = props.bgColor;
-                        ctx.fillStyle = props.bgColor;
                         dWidthLogoPadding = dWidthLogo + (2 * logoPadding);
                         dHeightLogoPadding = dHeightLogo + (2 * logoPadding);
                         dxLogoPadding = dxLogo + offset - logoPadding;
                         dyLogoPadding = dyLogo + offset - logoPadding;
+                        ctx.beginPath();
                         if (props.logoPaddingStyle === 'circle') {
                             dxCenterLogoPadding = dxLogoPadding + (dWidthLogoPadding / 2);
                             dyCenterLogoPadding = dyLogoPadding + (dHeightLogoPadding / 2);
                             ctx.ellipse(dxCenterLogoPadding, dyCenterLogoPadding, dWidthLogoPadding / 2, dHeightLogoPadding / 2, 0, 0, 2 * Math.PI);
-                            ctx.stroke();
-                            ctx.fill();
                         }
                         else {
                             ctx.roundRect(dxLogoPadding, dyLogoPadding, dWidthLogoPadding, dHeightLogoPadding, props.logoPaddingRadius);
-                            ctx.stroke();
-                            ctx.fill();
                         }
+                        // replace what is under the padding with bgColor: painting bgColor over the modules is not enough when bgColor is (semi-)transparent. 
+                        ctx.globalCompositeOperation = 'destination-out';
+                        ctx.fillStyle = '#000000';
+                        ctx.fill();
+                        ctx.globalCompositeOperation = 'lighter';
+                        ctx.fillStyle = props.bgColor;
+                        ctx.fill();
+                        ctx.globalCompositeOperation = 'source-over';
                     }
                     ctx.globalAlpha = props.logoOpacity;
                     ctx.drawImage(image, dxLogo + offset, dyLogo + offset, dWidthLogo, dHeightLogo);

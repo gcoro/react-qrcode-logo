@@ -5,7 +5,7 @@ Typescript React component to generate a customizable QR Code.
 <div style="display: flex; flex-direction: row;">
  <img src="res/qrcode-react.png" height="256" width="256">
  <img src="res/qrcode-mikuv3.png" height="256" width="256">
- <img src="res/qrcode-ts-fluid.png" height="256" width="256">
+ <img src="res/qrcode-ts.png" height="256" width="256">
 </div>
 
 ## Installation
@@ -38,7 +38,7 @@ If you are using a React version >= 18, use react-qrcode-logo version >= 3.0.0
 | `enableCORS`             | `boolean`                           |   `false`           | Enable crossorigin attribute                                                                                                       |
 | `size`                   | `number` (in pixels)                |   `150`             | The size of the QR Code                                                                                                            |
 | `quietZone`              | `number` (in pixels)                |   `10`              | The size of the quiet zone around the QR Code. This will have the same color as QR Code bgColor                                    |
-| `bgColor`                | `string` (css color)                | `#FFFFFF`           | Background color                                                                                                                   |
+| `bgColor`                | `string` (css color)                | `#FFFFFF`           | Background color   |
 | `fgColor`                | `string` (css color)                | `#000000`           | Foreground color                                                                                                                   |
 | `logoImage`              | `string` (src attribute)            |                     | The logo image. It can be a url/path or a base64 value                                                                             |
 | `logoWidth`              | `number` (in pixels)                | `size * 0.2`        | Logo image width                                                                                                                   |
@@ -47,7 +47,7 @@ If you are using a React version >= 18, use react-qrcode-logo version >= 3.0.0
 | `logoPadding`            | `number`                            |                     | Adds a border with no points around the logo                                                    |
 | `logoPaddingStyle`            | `square` &#124; `circle`        | `square`     | Sets the shape of the padding area around the logo                                                     |
 | `logoPaddingRadius`            | `number` &#124; `DOMPointInit` &#124; `(number \| DOMPointInit)[]`        | `0`     | Sets the radius of the padding area around the logo, if `square`                                                     |
-| `removeQrCodeBehindLogo` | `boolean`                           |   `false`           | Removes QR cells behind the logo (including its padding, if specified)                                                    |
+| `removeQrCodeBehindLogo` | `boolean`                           |   `false`           | "Excavates" the QR code behind the logo: every module overlapped by the logo (or by its padding, if specified) is removed entirely, so no module is cut in half                                                    |
 | `qrStyle`                | `squares` &#124; `dots` &#124; `fluid`            | `squares`  | Style of the QR Code modules                                                                                                       |
 | `eyeRadius`              | `CornerRadii` &#124; `CornerRadii[]` |  | The corner radius for the positional patterns (the three "eyes" around the QR code). [See more details here](res/eyeRadius_doc.md) |
 | `eyeColor`               | `EyeColor` &#124; `EyeColor[]`      |  | The color for the positional patterns (the three "eyes" around the QR code). [See more details here](res/eyeColor_doc.md)          |

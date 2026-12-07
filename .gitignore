@@ -65,3 +65,6 @@ package-lock.json
 
 # Storybook
 storybook-static/
+
+# macOS
+.DS_Store

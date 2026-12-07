@@ -1,8 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- Updated `eyeRadius` rendering to use true circular arcs, allowing positional eyes and pupils to become perfectly circular
+  **Visual change:** with the same `eyeRadius` values, corners now look slightly rounder than before. To get close to the previous look, use a radius about 15% smaller.
+
+### Fixes
+
+- Fixed UTF-8 encoding for QR code values, including null characters and supplementary Unicode characters such as emoji;
+- Fixed `fluid` style modules spilling into neighboring cells, also rounded the corners in outer sides of the QR code and next to the area cleared by `removeQrCodeBehindLogo`;
+- Fixed transparent and semi-transparent `bgColor`;
+- Fixed `logoPadding` size: the padding area is now exactly `logoPadding` pixels around the logo. It used to be about half a module larger on each side
+  **Visual change:** QR codes with `logoPadding` now show a slightly smaller padding area. To get close to the previous look, add about half a module (`size / moduleCount / 2`) to `logoPadding`;
+- Fixed `removeQrCodeBehindLogo` removing too many modules with `logoPadding`, with `logoPaddingStyle: 'circle'` and a logo that is not square;
+- Fixed modules drawn sometimes wider than their cell.
+
 ## [v4.1.0]
 
 ### Features
+
 - Added new optional prop `pixelRatio` to control the canvas scale factor; defaults to `window.devicePixelRatio` on the React component and to `1` on the standalone functions;
 - Added new standalone function `downloadQRCode` to generate and download a QR code without mounting the `<QRCode />` component;
 - Added new standalone function `generateCanvas` that returns a fully-rendered `HTMLCanvasElement`, useful for composing the QR code with other canvas content;
