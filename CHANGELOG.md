@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [v4.2.0]
 
 ### Features
 
@@ -16,6 +16,10 @@
   **Visual change:** QR codes with `logoPadding` now show a slightly smaller padding area. To get close to the previous look, add about half a module (`size / moduleCount / 2`) to `logoPadding`;
 - Fixed `removeQrCodeBehindLogo` removing too many modules with `logoPadding`, with `logoPaddingStyle: 'circle'` and a logo that is not square;
 - Fixed modules drawn sometimes wider than their cell.
+
+### Tests
+
+- Added Vitest tests covering UTF-8, Unicode, QR rendering, logo padding, transparency, module geometry, utilities, and bug regressions.
 
 ## [v4.1.0]
 
