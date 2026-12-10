@@ -198,33 +198,30 @@ function isInPositioninZone(row, col, zones) {
 /**
  * Checks whether the coordinate is behind the logo and needs to be removed. true if the coordinate is behind the logo and needs to be removed.
  */
-function removeCoordinateBehindLogo(removeQrCodeBehindLogo, cell, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, logoImage, logoPadding, logoPaddingStyle) {
-    if (logoPadding === void 0) { logoPadding = 0; }
+function removeCoordinateBehindLogo(removeQrCodeBehindLogo, cell, logoBox, paddingBox, logoImage, logoPaddingStyle) {
     if (logoPaddingStyle === void 0) { logoPaddingStyle = 'square'; }
     if (!removeQrCodeBehindLogo || !logoImage) {
         return false;
     }
-    var absolute_dxLogo = dxLogo + offset;
-    var absolute_dyLogo = dyLogo + offset;
-    var cellLeft = cell.left, cellTop = cell.top, cellRight = cell.right, cellBottom = cell.bottom;
-    var overlapsRect = function (left, top, right, bottom) {
-        return cellLeft < right && cellRight > left && cellTop < bottom && cellBottom > top;
+    var overlaps = function (box) {
+        return cell.left < box.right && cell.right > box.left && cell.top < box.bottom && cell.bottom > box.top;
     };
     if (logoPaddingStyle === 'circle') {
-        if (overlapsRect(absolute_dxLogo, absolute_dyLogo, absolute_dxLogo + dWidthLogo, absolute_dyLogo + dHeightLogo)) {
+        if (overlaps(logoBox)) {
             return true;
         }
-        var centerX = absolute_dxLogo + dWidthLogo / 2;
-        var centerY = absolute_dyLogo + dHeightLogo / 2;
-        var radiusX = dWidthLogo / 2 + logoPadding;
-        var radiusY = dHeightLogo / 2 + logoPadding;
-        var closestX = Math.max(cellLeft, Math.min(centerX, cellRight));
-        var closestY = Math.max(cellTop, Math.min(centerY, cellBottom));
+        // the ellipse inscribed in the padding box
+        var centerX = (paddingBox.left + paddingBox.right) / 2;
+        var centerY = (paddingBox.top + paddingBox.bottom) / 2;
+        var radiusX = (paddingBox.right - paddingBox.left) / 2;
+        var radiusY = (paddingBox.bottom - paddingBox.top) / 2;
+        var closestX = Math.max(cell.left, Math.min(centerX, cell.right));
+        var closestY = Math.max(cell.top, Math.min(centerY, cell.bottom));
         var nx = (closestX - centerX) / radiusX;
         var ny = (closestY - centerY) / radiusY;
         return (nx * nx) + (ny * ny) < 1;
     }
-    return overlapsRect(absolute_dxLogo - logoPadding, absolute_dyLogo - logoPadding, absolute_dxLogo + dWidthLogo + logoPadding, absolute_dyLogo + dHeightLogo + logoPadding);
+    return overlaps(paddingBox);
 }
 /**
  *  Load an HTMLImageElement as a Promise so we can await it
@@ -265,7 +262,7 @@ exports.DEFAULT_PROPS = {
  */
 function renderQRCodeToCanvas(canvas, opts) {
     return __awaiter(this, void 0, void 0, function () {
-        var props, ctx, size, quietZone, logoWidth, logoHeight, logoPadding, qrCode, canvasSize, length, cellSize, scale, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, cellEdge, cellBox, positioningZones, shouldSkipCell, radius, row, col, cell, isLight, row, col, up, down, left, right, row, col, cell, i, _a, row, col, radii, color, _b, image, event_1, dWidthLogoPadding, dHeightLogoPadding, dxLogoPadding, dyLogoPadding, dxCenterLogoPadding, dyCenterLogoPadding, err_1;
+        var props, ctx, size, quietZone, logoWidth, logoHeight, logoPadding, qrCode, canvasSize, length, cellSize, scale, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, snap, cellEdge, logoBox, paddingBox, cellBox, positioningZones, shouldSkipCell, radius, row, col, cell, isLight, row, col, up, down, left, right, row, col, cell, i, _a, row, col, radii, color, _b, image, event_1, dWidthLogoPadding, dHeightLogoPadding, dxLogoPadding, dyLogoPadding, dxCenterLogoPadding, dyCenterLogoPadding, err_1;
         var _c, _d;
         return __generator(this, function (_e) {
             switch (_e.label) {
@@ -299,7 +296,20 @@ function renderQRCodeToCanvas(canvas, opts) {
                     ctx.fillStyle = props.bgColor;
                     ctx.fillRect(0, 0, canvasSize, canvasSize);
                     offset = quietZone;
-                    cellEdge = function (i) { return Math.round((offset + i * cellSize) * scale) / scale; };
+                    snap = function (v) { return Math.round(v * scale) / scale; };
+                    cellEdge = function (i) { return snap(offset + i * cellSize); };
+                    logoBox = {
+                        left: Math.ceil((offset + dxLogo) * scale - 0.5) / scale,
+                        top: Math.ceil((offset + dyLogo) * scale - 0.5) / scale,
+                        right: Math.floor((offset + dxLogo + dWidthLogo) * scale + 0.5) / scale,
+                        bottom: Math.floor((offset + dyLogo + dHeightLogo) * scale + 0.5) / scale,
+                    };
+                    paddingBox = logoPadding ? {
+                        left: Math.min(logoBox.left, Math.floor((offset + dxLogo - logoPadding) * scale + 1e-9) / scale),
+                        top: Math.min(logoBox.top, Math.floor((offset + dyLogo - logoPadding) * scale + 1e-9) / scale),
+                        right: Math.max(logoBox.right, Math.ceil((offset + dxLogo + dWidthLogo + logoPadding) * scale - 1e-9) / scale),
+                        bottom: Math.max(logoBox.bottom, Math.ceil((offset + dyLogo + dHeightLogo + logoPadding) * scale - 1e-9) / scale),
+                    } : logoBox;
                     cellBox = function (row, col) { return ({
                         left: cellEdge(col),
                         top: cellEdge(row),
@@ -313,7 +323,7 @@ function renderQRCodeToCanvas(canvas, opts) {
                     ];
                     shouldSkipCell = function (row, col) {
                         return isInPositioninZone(row, col, positioningZones) ||
-                            removeCoordinateBehindLogo(props.removeQrCodeBehindLogo, cellBox(row, col), dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, props.logoImage, logoPadding, props.logoPaddingStyle);
+                            removeCoordinateBehindLogo(props.removeQrCodeBehindLogo, cellBox(row, col), logoBox, paddingBox, props.logoImage, props.logoPaddingStyle);
                     };
                     if (props.qrStyle === 'dots') {
                         ctx.fillStyle = props.fgColor;
@@ -389,10 +399,10 @@ function renderQRCodeToCanvas(canvas, opts) {
                     _b = _e.sent(), image = _b.image, event_1 = _b.event;
                     ctx.save();
                     if (logoPadding) {
-                        dWidthLogoPadding = dWidthLogo + (2 * logoPadding);
-                        dHeightLogoPadding = dHeightLogo + (2 * logoPadding);
-                        dxLogoPadding = dxLogo + offset - logoPadding;
-                        dyLogoPadding = dyLogo + offset - logoPadding;
+                        dWidthLogoPadding = paddingBox.right - paddingBox.left;
+                        dHeightLogoPadding = paddingBox.bottom - paddingBox.top;
+                        dxLogoPadding = paddingBox.left;
+                        dyLogoPadding = paddingBox.top;
                         ctx.beginPath();
                         if (props.logoPaddingStyle === 'circle') {
                             dxCenterLogoPadding = dxLogoPadding + (dWidthLogoPadding / 2);
@@ -412,7 +422,7 @@ function renderQRCodeToCanvas(canvas, opts) {
                         ctx.globalCompositeOperation = 'source-over';
                     }
                     ctx.globalAlpha = props.logoOpacity;
-                    ctx.drawImage(image, dxLogo + offset, dyLogo + offset, dWidthLogo, dHeightLogo);
+                    ctx.drawImage(image, logoBox.left, logoBox.top, logoBox.right - logoBox.left, logoBox.bottom - logoBox.top);
                     ctx.restore();
                     if (opts.logoOnLoad) {
                         opts.logoOnLoad(event_1);

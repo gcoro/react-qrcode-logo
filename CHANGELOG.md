@@ -1,5 +1,11 @@
 # Changelog
 
+## [v4.2.1]
+
+### Fixes
+
+- Align logo and logoPadding edges to whole pixels, like the modules. This fixes a thin gray line sometimes appearing along the straight edges of the logo and of the padding. Curved edges (`logoPaddingStyle: 'circle'`, `logoPaddingRadius`) are still smoothed (antialiased) as before.
+
 ## [v4.2.0]
 
 ### Features

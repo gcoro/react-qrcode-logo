@@ -122,29 +122,27 @@ function isInPositioninZone(row, col, zones) {
 /**
  * Checks whether the coordinate is behind the logo and needs to be removed. true if the coordinate is behind the logo and needs to be removed.
  */
-function removeCoordinateBehindLogo(removeQrCodeBehindLogo, cell, dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, logoImage, logoPadding = 0, logoPaddingStyle = 'square') {
+function removeCoordinateBehindLogo(removeQrCodeBehindLogo, cell, logoBox, paddingBox, logoImage, logoPaddingStyle = 'square') {
     if (!removeQrCodeBehindLogo || !logoImage) {
         return false;
     }
-    const absolute_dxLogo = dxLogo + offset;
-    const absolute_dyLogo = dyLogo + offset;
-    const { left: cellLeft, top: cellTop, right: cellRight, bottom: cellBottom } = cell;
-    const overlapsRect = (left, top, right, bottom) => cellLeft < right && cellRight > left && cellTop < bottom && cellBottom > top;
+    const overlaps = (box) => cell.left < box.right && cell.right > box.left && cell.top < box.bottom && cell.bottom > box.top;
     if (logoPaddingStyle === 'circle') {
-        if (overlapsRect(absolute_dxLogo, absolute_dyLogo, absolute_dxLogo + dWidthLogo, absolute_dyLogo + dHeightLogo)) {
+        if (overlaps(logoBox)) {
             return true;
         }
-        const centerX = absolute_dxLogo + dWidthLogo / 2;
-        const centerY = absolute_dyLogo + dHeightLogo / 2;
-        const radiusX = dWidthLogo / 2 + logoPadding;
-        const radiusY = dHeightLogo / 2 + logoPadding;
-        const closestX = Math.max(cellLeft, Math.min(centerX, cellRight));
-        const closestY = Math.max(cellTop, Math.min(centerY, cellBottom));
+        // the ellipse inscribed in the padding box
+        const centerX = (paddingBox.left + paddingBox.right) / 2;
+        const centerY = (paddingBox.top + paddingBox.bottom) / 2;
+        const radiusX = (paddingBox.right - paddingBox.left) / 2;
+        const radiusY = (paddingBox.bottom - paddingBox.top) / 2;
+        const closestX = Math.max(cell.left, Math.min(centerX, cell.right));
+        const closestY = Math.max(cell.top, Math.min(centerY, cell.bottom));
         const nx = (closestX - centerX) / radiusX;
         const ny = (closestY - centerY) / radiusY;
         return (nx * nx) + (ny * ny) < 1;
     }
-    return overlapsRect(absolute_dxLogo - logoPadding, absolute_dyLogo - logoPadding, absolute_dxLogo + dWidthLogo + logoPadding, absolute_dyLogo + dHeightLogo + logoPadding);
+    return overlaps(paddingBox);
 }
 /**
  *  Load an HTMLImageElement as a Promise so we can await it
@@ -214,8 +212,25 @@ export async function renderQRCodeToCanvas(canvas, opts) {
     ctx.fillStyle = props.bgColor;
     ctx.fillRect(0, 0, canvasSize, canvasSize);
     const offset = quietZone;
-    // edge of the i-th row (or column) of cells, rounded to whole pixels of the canvas (pixelRatio included).
-    const cellEdge = (i) => Math.round((offset + i * cellSize) * scale) / scale;
+    // round to whole pixels of the canvas (pixelRatio included).
+    const snap = (v) => Math.round(v * scale) / scale;
+    // edge of the i-th row (or column) of cells, on whole pixels.
+    const cellEdge = (i) => snap(offset + i * cellSize);
+    // the logo and its padding, on whole pixels like the cells.
+    // the logo is rounded to the nearest pixels (halves outwards, so a centered logo stays centered).
+    const logoBox = {
+        left: Math.ceil((offset + dxLogo) * scale - 0.5) / scale,
+        top: Math.ceil((offset + dyLogo) * scale - 0.5) / scale,
+        right: Math.floor((offset + dxLogo + dWidthLogo) * scale + 0.5) / scale,
+        bottom: Math.floor((offset + dyLogo + dHeightLogo) * scale + 0.5) / scale,
+    };
+    // the padding is rounded outwards from its exact edges (and always covers the logo as drawn).
+    const paddingBox = logoPadding ? {
+        left: Math.min(logoBox.left, Math.floor((offset + dxLogo - logoPadding) * scale + 1e-9) / scale),
+        top: Math.min(logoBox.top, Math.floor((offset + dyLogo - logoPadding) * scale + 1e-9) / scale),
+        right: Math.max(logoBox.right, Math.ceil((offset + dxLogo + dWidthLogo + logoPadding) * scale - 1e-9) / scale),
+        bottom: Math.max(logoBox.bottom, Math.ceil((offset + dyLogo + dHeightLogo + logoPadding) * scale - 1e-9) / scale),
+    } : logoBox;
     const cellBox = (row, col) => ({
         left: cellEdge(col),
         top: cellEdge(row),
@@ -228,7 +243,7 @@ export async function renderQRCodeToCanvas(canvas, opts) {
         { row: length - 7, col: 0 },
     ];
     const shouldSkipCell = (row, col) => isInPositioninZone(row, col, positioningZones) ||
-        removeCoordinateBehindLogo(props.removeQrCodeBehindLogo, cellBox(row, col), dWidthLogo, dHeightLogo, dxLogo, dyLogo, offset, props.logoImage, logoPadding, props.logoPaddingStyle);
+        removeCoordinateBehindLogo(props.removeQrCodeBehindLogo, cellBox(row, col), logoBox, paddingBox, props.logoImage, props.logoPaddingStyle);
     if (props.qrStyle === 'dots') {
         ctx.fillStyle = props.fgColor;
         const radius = (cellSize / 2) * 0.75;
@@ -299,10 +314,10 @@ export async function renderQRCodeToCanvas(canvas, opts) {
             const { image, event } = await loadImage(props.logoImage, props.enableCORS);
             ctx.save();
             if (logoPadding) {
-                const dWidthLogoPadding = dWidthLogo + (2 * logoPadding);
-                const dHeightLogoPadding = dHeightLogo + (2 * logoPadding);
-                const dxLogoPadding = dxLogo + offset - logoPadding;
-                const dyLogoPadding = dyLogo + offset - logoPadding;
+                const dWidthLogoPadding = paddingBox.right - paddingBox.left;
+                const dHeightLogoPadding = paddingBox.bottom - paddingBox.top;
+                const dxLogoPadding = paddingBox.left;
+                const dyLogoPadding = paddingBox.top;
                 ctx.beginPath();
                 if (props.logoPaddingStyle === 'circle') {
                     const dxCenterLogoPadding = dxLogoPadding + (dWidthLogoPadding / 2);
@@ -322,7 +337,7 @@ export async function renderQRCodeToCanvas(canvas, opts) {
                 ctx.globalCompositeOperation = 'source-over';
             }
             ctx.globalAlpha = props.logoOpacity;
-            ctx.drawImage(image, dxLogo + offset, dyLogo + offset, dWidthLogo, dHeightLogo);
+            ctx.drawImage(image, logoBox.left, logoBox.top, logoBox.right - logoBox.left, logoBox.bottom - logoBox.top);
             ctx.restore();
             if (opts.logoOnLoad) {
                 opts.logoOnLoad(event);

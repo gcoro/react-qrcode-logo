@@ -118,6 +118,99 @@ describe('transparent background', () => {
     });
 });
 
+describe('logo and padding edges', () => {
+    // size 319 with the default 20% logo width: the logo and the padding have fractional edges
+    const OPTS = {
+        value: 'rewtesrdtjyhrstrewdefsgzdxnfhcgxgtzrfedwqsdefbgn ', size: 319, qrStyle: 'squares' as const,
+        logoImage: RED_LOGO, logoHeight: 20,
+    };
+
+    // a thin gray line used to show along the edges: they did not lie on whole pixels,
+    // so the antialiasing mixed the logo or the padding with the module behind it
+    describe.each([1, 2, 1.5])('pixelRatio %d', (pixelRatio) => {
+        it.each([0, 50, 7.3])('logoPadding %d: no pixel mixes logo, padding and modules', async (logoPadding) => {
+            vi.stubGlobal('Image', Image);
+            const img = imageData(await generateCanvas({ ...OPTS, pixelRatio, logoPadding }));
+
+            const pure = (p: ReturnType<typeof pixel>) =>
+                (p.r === 0 && p.g === 0 && p.b === 0) ||
+                (p.r === 255 && p.g === 255 && p.b === 255) ||
+                (p.r === 255 && p.g === 0 && p.b === 0);
+            const mixed: string[] = [];
+            for (let y = 0; y < img.height; y++) {
+                for (let x = 0; x < img.width; x++) {
+                    const p = pixel(img, x, y);
+                    if (!pure(p)) mixed.push(`${x},${y}: ${p.r},${p.g},${p.b}`);
+                }
+            }
+            expect(mixed.slice(0, 5)).toEqual([]);
+        });
+
+        it.each([0, 50])('logoPadding %d: the logo keeps its size, within 1px', async (logoPadding) => {
+            vi.stubGlobal('Image', Image);
+            const img = imageData(await generateCanvas({ ...OPTS, pixelRatio, logoPadding }));
+
+            // the red span of the middle row and of the middle column, in canvas pixels
+            const middle = Math.floor(img.width / 2);
+            const isRed = (x: number, y: number) => {
+                const p = pixel(img, x, y);
+                return p.r === 255 && p.g === 0 && p.b === 0;
+            };
+            let width = 0;
+            let height = 0;
+            for (let i = 0; i < img.width; i++) {
+                if (isRed(i, middle)) width++;
+                if (isRed(middle, i)) height++;
+            }
+
+            expect(Math.abs(width - 319 * 0.2 * pixelRatio)).toBeLessThanOrEqual(1);
+            expect(Math.abs(height - 20 * pixelRatio)).toBeLessThanOrEqual(1);
+        });
+
+        it.each([0.3, 0.6, 1, 7.3])('logoPadding %d: the padding is logoPadding on every side of the logo, within half a pixel', async (logoPadding) => {
+            vi.stubGlobal('Image', Image);
+            const img = imageData(await generateCanvas({ ...OPTS, pixelRatio, logoPadding }));
+            const isRed = (x: number, y: number) => {
+                const p = pixel(img, x, y);
+                return p.r === 255 && p.g === 0 && p.b === 0;
+            };
+            const isWhite = (x: number, y: number) => {
+                const p = pixel(img, x, y);
+                return p.r === 255 && p.g === 255 && p.b === 255;
+            };
+
+            // the logo as drawn, in canvas pixels
+            let [left, top, right, bottom] = [img.width, img.height, -1, -1];
+            for (let y = 0; y < img.height; y++) {
+                for (let x = 0; x < img.width; x++) {
+                    if (!isRed(x, y)) continue;
+                    left = Math.min(left, x);
+                    top = Math.min(top, y);
+                    right = Math.max(right, x);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+
+            // the modules are not removed, so where the padding is missing a module touches the logo.
+            // The logo is rounded to the nearest pixel and the padding outwards from its exact edges,
+            // so on every side the padding is at least logoPadding less half a pixel.
+            const band = Math.max(0, Math.ceil(logoPadding * pixelRatio - 0.5));
+            const notPadding: string[] = [];
+            for (let k = 1; k <= band; k++) {
+                for (let y = top; y <= bottom; y++) {
+                    if (!isWhite(left - k, y)) notPadding.push(`left ${left - k},${y}`);
+                    if (!isWhite(right + k, y)) notPadding.push(`right ${right + k},${y}`);
+                }
+                for (let x = left; x <= right; x++) {
+                    if (!isWhite(x, top - k)) notPadding.push(`top ${x},${top - k}`);
+                    if (!isWhite(x, bottom + k)) notPadding.push(`bottom ${x},${bottom + k}`);
+                }
+            }
+            expect(notPadding.slice(0, 5)).toEqual([]);
+        });
+    });
+});
+
 describe('removeQrCodeBehindLogo', () => {
     type Opts = {
         value: string; size: number; quietZone?: number; ecLevel?: 'L' | 'M' | 'Q' | 'H';
@@ -222,49 +315,83 @@ describe('removeQrCodeBehindLogo', () => {
         expect(circle.cut).toEqual([]);
     });
 
+    // a logo with fractional edges is drawn on whole pixels: both styles remove the modules behind the logo as drawn
+    it.each([
+        { size: 319, logoWidth: 319 * 0.2, logoHeight: 20 },
+        { size: 237, logoWidth: 50.3, logoHeight: 41.7 },
+    ])('circle with no padding removes the same modules as square, with fractional logo edges ($size)', async (sizes) => {
+        vi.stubGlobal('Image', Image);
+        const opts = { value: VALUE, ...sizes, logoPadding: 0 };
+
+        const circle = await inspectModules({ ...opts, logoPaddingStyle: 'circle' });
+        const square = await inspectModules({ ...opts, logoPaddingStyle: 'square' });
+
+        expect(circle.removed).toEqual(square.removed);
+        expect(square.cut).toEqual([]);
+    });
+
     describe.each(['square', 'circle'] as const)('logoPaddingStyle %s', (logoPaddingStyle) => {
         // fractional cell sizes (29 modules), and one with whole-pixel cells (29 × 10)
         describe.each([150, 237, 290, 301, 500])('size %i', (size) => {
-            it.each([1, 7, 20, 33])('logoPadding %i: removes exactly the modules under the logo and its padding', async (logoPadding) => {
-                vi.stubGlobal('Image', Image);
-                // a logo that is not square, so the circle padding is an ellipse
-                const logoWidth = Math.round(size * 0.23);
-                const logoHeight = Math.round(size * 0.17);
-                const { removed, cut, cellSize, offset } = await inspectModules({
-                    value: VALUE, size, logoWidth, logoHeight, logoPadding, logoPaddingStyle,
-                });
+            // a logo that is not square, so the circle padding is an ellipse; with whole-pixel sizes (whose edges can
+            // fall on half pixels) and with fractional sizes
+            describe.each([
+                { sizes: 'whole-pixel', logoWidth: Math.round(size * 0.23), logoHeight: Math.round(size * 0.17) },
+                { sizes: 'fractional', logoWidth: size * 0.23, logoHeight: size * 0.17 },
+            ])('$sizes logo size', ({ logoWidth, logoHeight }) => {
+                it.each([0.3, 1, 7, 20, 33])('logoPadding %d: removes exactly the modules under the logo and its padding', async (logoPadding) => {
+                    vi.stubGlobal('Image', Image);
+                    const { removed, cut, cellSize, offset } = await inspectModules({
+                        value: VALUE, size, logoWidth, logoHeight, logoPadding, logoPaddingStyle,
+                    });
 
-                // nothing is cut: every module touching the padding area is removed
-                expect(cut).toEqual([]);
+                    // nothing is cut: every module touching the padding area is removed
+                    expect(cut).toEqual([]);
 
-                // nothing more is removed: some point of every removed module (same cell box as the renderer) lies
-                // under the logo or its padding. Points every 0.25px, so allow 0.25px of tolerance.
-                const tolerance = 0.25;
-                const [cx, cy] = [size / 2 + offset, size / 2 + offset];
-                const underLogoOrPadding = (x: number, y: number) => {
-                    const dx = Math.abs(x - cx);
-                    const dy = Math.abs(y - cy);
-                    const underLogo = dx < logoWidth / 2 + tolerance && dy < logoHeight / 2 + tolerance;
+                    const [cx, cy] = [size / 2 + offset, size / 2 + offset];
+                    // same cell box as the renderer
+                    const cellOf = ({ row, col }: { row: number; col: number }) => ({
+                        left: Math.round(offset + col * cellSize),
+                        top: Math.round(offset + row * cellSize),
+                        right: Math.round(offset + (col + 1) * cellSize),
+                        bottom: Math.round(offset + (row + 1) * cellSize),
+                    });
+
                     if (logoPaddingStyle === 'square') {
-                        return dx < logoWidth / 2 + logoPadding + tolerance && dy < logoHeight / 2 + logoPadding + tolerance;
+                        // nothing more is removed: every removed module overlaps the exact padding area.
+                        // Drawing it on whole pixels must not remove one more module (issue #67).
+                        const outside = removed.filter((m) => {
+                            const cell = cellOf(m);
+                            return !(cell.left < cx + logoWidth / 2 + logoPadding && cell.right > cx - logoWidth / 2 - logoPadding &&
+                                cell.top < cy + logoHeight / 2 + logoPadding && cell.bottom > cy - logoHeight / 2 - logoPadding);
+                        });
+                        expect(outside).toEqual([]);
+                        return;
                     }
-                    const rx = logoWidth / 2 + logoPadding + tolerance;
-                    const ry = logoHeight / 2 + logoPadding + tolerance;
-                    return underLogo || (dx / rx) ** 2 + (dy / ry) ** 2 < 1;
-                };
-                const outside = removed.filter(({ row, col }) => {
-                    const cellLeft = Math.round(offset + col * cellSize);
-                    const cellTop = Math.round(offset + row * cellSize);
-                    const cellRight = Math.round(offset + (col + 1) * cellSize);
-                    const cellBottom = Math.round(offset + (row + 1) * cellSize);
-                    for (let y = cellTop; y <= cellBottom; y += 0.25) {
-                        for (let x = cellLeft; x <= cellRight; x += 0.25) {
-                            if (underLogoOrPadding(x, y)) return false;
+
+                    // nothing more is removed: some point of every removed module lies under the logo or the ellipse.
+                    // Both are drawn on whole pixels: the logo edges move by up to 0.5px, the ellipse grows by less than 1px.
+                    const logoTolerance = 0.5;
+                    const paddingTolerance = 1;
+                    const underLogoOrPadding = (x: number, y: number) => {
+                        const dx = Math.abs(x - cx);
+                        const dy = Math.abs(y - cy);
+                        const underLogo = dx < logoWidth / 2 + logoTolerance && dy < logoHeight / 2 + logoTolerance;
+                        const rx = logoWidth / 2 + logoPadding + paddingTolerance;
+                        const ry = logoHeight / 2 + logoPadding + paddingTolerance;
+                        return underLogo || (dx / rx) ** 2 + (dy / ry) ** 2 < 1;
+                    };
+                    const outside = removed.filter((m) => {
+                        const cell = cellOf(m);
+                        for (let y = cell.top; y <= cell.bottom; y += 0.25) {
+                            for (let x = cell.left; x <= cell.right; x += 0.25) {
+                                if (underLogoOrPadding(x, y)) return false;
+                            }
                         }
-                    }
-                    return true;
+                        return true;
+                    });
+                    expect(outside).toEqual([]);
                 });
-                expect(outside).toEqual([]);
             });
         });
     });
